@@ -34,6 +34,46 @@
   fill: currentColor;
 }
 
+.keepit-collection-move-buttons {
+  display: inline-flex;
+  flex-direction: column;
+  align-self: stretch;
+  justify-content: center;
+  gap: 1px;
+}
+
+.keepit-collection-move-buttons__btn {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 15px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm, 4px);
+  color: var(--color-text-tertiary);
+  background: transparent;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.keepit-collection-move-buttons__btn:hover:not(:disabled),
+.keepit-collection-move-buttons__btn:focus-visible {
+  color: var(--color-primary);
+  background: var(--color-primary-tint);
+  outline: none;
+}
+
+.keepit-collection-move-buttons__btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.keepit-collection-move-buttons__btn svg {
+  width: 10px;
+  height: 7px;
+  fill: currentColor;
+}
+
 .keepit-collection-row--dragging {
   opacity: 0.56;
   z-index: 1;

@@ -40,6 +40,12 @@ function sampleState() {
 describe("local-sync/writer.js — writeStateToLocalFolder", () => {
   beforeEach(() => {
     getDirectoryHandle.mockReset();
+    // نمط عرض المجموعات (keepit:collection-view) يُقرأ الآن من chrome.storage
+    // لإدراجه في الملف — افتراضي فارغ (يعني "manual" بعد normalizeCollectionView)
+    // ما لم يُعِد اختبار مُحدَّد قيمة مختلفة عبر chrome.storage.local.get.mockResolvedValue.
+    globalThis.chrome = /** @type {any} */ ({
+      storage: { local: { get: vi.fn(async () => ({})) } },
+    });
   });
 
   it("تُرجع NOT_CONFIGURED عند عدم وجود مجلد مُعَدّ أصلًا", async () => {
@@ -75,12 +81,24 @@ describe("local-sync/writer.js — writeStateToLocalFolder", () => {
     const expectedPayload = buildExportPayload(state);
     expect({ ...written, exportedAt: expect.any(Number) }).toEqual({
       ...expectedPayload,
+      collectionView: "manual", // القيمة الافتراضية لأن get() أعادت {} في هذا الاختبار
       exportedAt: expect.any(Number),
     });
     expect(dirHandle._writable.close).toHaveBeenCalledTimes(1);
     expect(result.ok).toBe(true);
     expect(result.fileName).toBe("my-data.json");
     expect(typeof result.syncedAt).toBe("number");
+  });
+
+  it("تُدرج نمط عرض المجموعات الفعلي المخزَّن في الملف (لا القيمة الافتراضية فقط)", async () => {
+    const dirHandle = makeDirHandle();
+    getDirectoryHandle.mockResolvedValue(dirHandle);
+    globalThis.chrome.storage.local.get = vi.fn(async () => ({ "keepit:collection-view": { sortMode: "pinned-first" } }));
+
+    await writeStateToLocalFolder({ state: sampleState(), fileName: "my-data" });
+
+    const written = JSON.parse(dirHandle._writable.write.mock.calls[0][0]);
+    expect(written.collectionView).toBe("pinned-first");
   });
 
   it("تستخدم اسم الملف الافتراضي عند اسم غير آمن (محارف مسار) أو فارغ", async () => {

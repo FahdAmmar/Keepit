@@ -167,6 +167,11 @@
           target.items.push(it);
         });
         target.updatedAt = Math.max(target.updatedAt || 0, col.updatedAt || 0);
+        // أقدم تاريخ إنشاء معروف هو الأصح (نشأت المجموعة أولًا في مكان ما،
+        // وأي نسخة وصلت لاحقًا عبر استيراد/مزامنة لا تُغيّر ذلك التاريخ).
+        if (typeof col.createdAt === "number" && (typeof target.createdAt !== "number" || col.createdAt < target.createdAt)) {
+          target.createdAt = col.createdAt;
+        }
         // أبقِ pinned=true إن كانت أي منهما مثبّتة
         target.pinned = target.pinned || col.pinned;
         return target;

@@ -94,6 +94,20 @@ describe("KeepitDedup.mergeCollections", () => {
     expect(skippedCollections).toBe(1); // incoming اندمجت لا أُضيفت كتصنيف جديد
   });
 
+  it("يبقي pinned=true عند الدمج إن كانت أي من النسختين مثبّتة", () => {
+    const existing = [{ id: "1", name: "A", color: "indigo", pinned: false, items: [] }];
+    const incoming = [{ id: "2", name: "A", color: "indigo", pinned: true, items: [] }];
+    const { merged } = Dedup.mergeCollections(existing, incoming);
+    expect(merged[0].pinned).toBe(true);
+  });
+
+  it("يعتمد أقدم createdAt معروف عند الدمج (تاريخ الإنشاء الحقيقي، لا لحظة الاستيراد)", () => {
+    const existing = [{ id: "1", name: "A", color: "indigo", pinned: false, createdAt: 2000, items: [] }];
+    const incoming = [{ id: "2", name: "A", color: "indigo", pinned: false, createdAt: 1000, items: [] }];
+    const { merged } = Dedup.mergeCollections(existing, incoming);
+    expect(merged[0].createdAt).toBe(1000);
+  });
+
   it("لا يُكرِّر رابطًا موجودًا أصلًا عند الدمج (بعد التطبيع)", () => {
     const existing = [
       { id: "1", name: "A", color: "indigo", pinned: false, items: [{ id: "i1", url: "https://x.com/", title: "X" }] },

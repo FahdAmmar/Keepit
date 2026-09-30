@@ -27,6 +27,7 @@ import { toInternalCollections } from "./import-schema.js";
 import { buildExportPayload } from "./export-schema.js";
 import { exportCollectionsEqual } from "./compare.js";
 import { KEEPIT_STATE_KEY, PULL_MODE, SYNC_ERRORS } from "./constants.js";
+import { COLLECTION_VIEW_KEY, normalizeCollectionView, setCollectionSortMode } from "../shared/collection-view.js";
 
 /** أقصى عدد محاولات عند اكتشاف تغيّر متزامن في الحالة أثناء الحساب (راجع
  *  الشرح المطوَّل داخل pullFromLocalFolder) — رقم سخي مقابل عملية رخيصة
@@ -45,6 +46,12 @@ export async function pullFromLocalFolder({ fileName, mode }) {
   const readResult = await readStateFromLocalFolder({ fileName });
   if (!readResult.ok) return readResult;
   if (readResult.collections === null) return { ok: true, changed: false }; // لا ملف بعد، لا شيء لسحبه
+
+  // تفضيل "نمط عرض" المجموعات (يدوي/المثبّتة أولًا/الأبجدي...) قيمة عرض
+  // بسيطة لا تتعارض أبدًا (بخلاف مصفوفة المجموعات)، فلا حاجة لحلقة إعادة
+  // المحاولة أدناه — فقط اعتماد ما في الملف إن اختلف، لتطابق كل المتصفحات
+  // بصريًا لا بنيويًا فقط.
+  await syncCollectionViewFromFile(readResult.collectionView);
 
   if (typeof globalThis.KeepitDedup?.mergeCollections !== "function") {
     // احترازي بحت: يعني أن shared/dedup.js لم يُحمَّل في هذا المستند، وهو
@@ -95,20 +102,31 @@ export async function pullFromLocalFolder({ fileName, mode }) {
       importedInternal,
     );
 
+    // ملف المزامنة هو المرجع الموحَّد للترتيب بين كل المتصفحات — تثبيت
+    // مجموعة وسحبها-وإفلاتها كلاهما مجرد تغيير في موضعها ضمن المصفوفة
+    // (راجع options/main.js وshared/collection-order-store.js)، وهذا
+    // التغيير يصل الملف عبر buildExportPayload تمامًا مثل أي تعديل آخر.
+    // بدون هذه الخطوة، كان mergeCollections يُبقي كل مجموعة موجودة مسبقًا
+    // في مكانها المحلي القديم (فقط يُلحق الجديد كليًا في الآخِر)، فيظل كل
+    // متصفح على ترتيبه/تثبيته الخاص إلى الأبد بدل التقارب. المطابقة هنا
+    // بالاسم المطوَّع لأن المعرّف تشغيلي بحت ولا يُزامَن عمدًا (راجع تعليق
+    // export-schema.js).
+    const orderedMerged = reorderToMatchFile(mergeResult.merged, readResult.collections);
+
     // فحص أمان: قد يُنتج الدمج نفس المحتوى الحالي فعليًا (مثلًا كان كل ما
     // في الملف موجودًا محليًا أصلًا تحت ترتيب/تنسيق مختلف قليلًا). لا نكتب
     // في هذه الحالة لتفادي دورة كتابة/سحب لا طائل منها.
-    const mergedExportShape = buildExportPayload({ collections: mergeResult.merged }).collections;
+    const mergedExportShape = buildExportPayload({ collections: orderedMerged }).collections;
     if (exportCollectionsEqual(mergedExportShape, localExportCollections)) {
       return { ok: true, changed: false };
     }
 
     const newState = {
       schemaVersion: localState.schemaVersion ?? 1,
-      collections: mergeResult.merged,
+      collections: orderedMerged,
       lastUsedCollectionId: useReplace
-        ? (mergeResult.merged[0]?.id ?? null)
-        : (localState.lastUsedCollectionId ?? mergeResult.merged[0]?.id ?? null),
+        ? (orderedMerged[0]?.id ?? null)
+        : (localState.lastUsedCollectionId ?? orderedMerged[0]?.id ?? null),
     };
 
     // التحقق التفاؤلي: أعد القراءة الآن، مباشرة قبل الكتابة (بلا أي await
@@ -123,7 +141,7 @@ export async function pullFromLocalFolder({ fileName, mode }) {
     await setLocalState(newState);
 
     const addedCollections = countNewCollections(localExportCollections, mergedExportShape);
-    const addedItems = countNewItems(localState.collections ?? [], mergeResult.merged);
+    const addedItems = countNewItems(localState.collections ?? [], orderedMerged);
 
     return { ok: true, changed: true, addedCollections, addedItems };
   }
@@ -146,6 +164,53 @@ async function getLocalState() {
 /** @param {any} state */
 async function setLocalState(state) {
   await chrome.storage.local.set({ [KEEPIT_STATE_KEY]: state });
+}
+
+/**
+ * يعتمد نمط عرض المجموعات (يدوي/المثبّتة أولًا/الأبجدي...) من ملف
+ * المزامنة إن اختلف عن القيمة المحلية، حتى تتطابق كل المتصفحات بصريًا لا
+ * بنيويًا فقط. قيمة عرض بسيطة مستقلة عن keepit:state، فلا حاجة لأي تحقّق
+ * تفاؤلي هنا كما في حلقة دمج المجموعات أعلاه.
+ * @param {unknown} fileSortMode - readResult.collectionView (قد لا يوجد
+ *   إطلاقًا في ملف كتبه إصدار أقدم من الإضافة قبل هذه الميزة)
+ */
+async function syncCollectionViewFromFile(fileSortMode) {
+  if (typeof fileSortMode !== "string") return;
+  const normalized = normalizeCollectionView({ sortMode: fileSortMode });
+  const current = /** @type {{[k: string]: {sortMode?: string} | undefined}} */ (
+    await chrome.storage.local.get(COLLECTION_VIEW_KEY)
+  );
+  if (current[COLLECTION_VIEW_KEY]?.sortMode !== normalized.sortMode) {
+    await setCollectionSortMode(normalized.sortMode);
+  }
+}
+
+/**
+ * يعيد ترتيب نتيجة الدمج لتطابق ترتيب ملف المزامنة — المرجع الموحَّد بين
+ * كل المتصفحات لكل من الترتيب اليدوي والتثبيت (كلاهما مجرد موضع في
+ * المصفوفة). المطابقة بالاسم المطوَّع لأن المعرّف تشغيلي بحت ولا يُزامَن
+ * (راجع تعليق export-schema.js). أي مجموعة محلية لم تصل الملف بعد (تغيير
+ * محلي لم يُدفَع بعد — نادر عمليًا لأن الدفع يسبق كل سحب) تبقى في آخر
+ * القائمة بترتيبها النسبي بدل فقدانها من العرض.
+ * @param {any[]} merged - نتيجة globalThis.KeepitDedup.mergeCollections
+ * @param {any[]} fileCollectionsInOrder - readResult.collections الخام
+ * @returns {any[]}
+ */
+function reorderToMatchFile(merged, fileCollectionsInOrder) {
+  const fileIndexByName = new Map();
+  fileCollectionsInOrder.forEach((c, index) => {
+    const key = globalThis.KeepitDedup.normalizeName(c?.name);
+    if (key && !fileIndexByName.has(key)) fileIndexByName.set(key, index);
+  });
+
+  return merged
+    .map((collection, originalIndex) => ({ collection, originalIndex }))
+    .sort((a, b) => {
+      const fileIndexA = fileIndexByName.get(globalThis.KeepitDedup.normalizeName(a.collection.name)) ?? Infinity;
+      const fileIndexB = fileIndexByName.get(globalThis.KeepitDedup.normalizeName(b.collection.name)) ?? Infinity;
+      return fileIndexA - fileIndexB || a.originalIndex - b.originalIndex;
+    })
+    .map((entry) => entry.collection);
 }
 
 /**

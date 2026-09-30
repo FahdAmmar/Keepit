@@ -103,6 +103,31 @@ export function keepAttached(selector, el, insert = (container, element) => cont
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+// حوارات متداخلة أمر حقيقي وشائع هنا (مثلًا confirmDestructive يُفتَح فوق
+// لوحة سلة المحذوفات/النسخ الاحتياطية نفسها، وكلتاهما openAccessibleDialog).
+// معالج keydown مستقل لكل حوار على document كان يعني: عند فتح حوارين، كلا
+// المعالجَين يُستدعيان لأي ضغطة — الأقدم (اللوحة) يُغلَق نفسه أيضًا فور
+// Escape المقصود لإغلاق الحوار الأحدث فقط فوقه (تحقّقنا من هذا فعليًا عبر
+// اختبار قبل هذا الإصلاح، لا افتراضًا). مكدّس + معالج واحد مشترك يوجّه كل
+// حدث للحوار الأعلى فقط يحل هذا جذريًا — نفس فكرة sharedTopbarObserver
+// أعلاه بالضبط، لمشكلة مماثلة (تنسيق حالة مشتركة بين استدعاءات متعددة).
+/** @type {Array<(event: KeyboardEvent) => void>} */
+const dialogKeydownStack = [];
+let sharedDialogKeydownListenerAdded = false;
+
+function ensureSharedDialogKeydownListener() {
+  if (sharedDialogKeydownListenerAdded) return;
+  sharedDialogKeydownListenerAdded = true;
+  document.addEventListener(
+    "keydown",
+    (event) => {
+      const top = dialogKeydownStack[dialogKeydownStack.length - 1];
+      if (top) top(event);
+    },
+    true,
+  );
+}
+
 /**
  * يبني نافذة حوار متاحة (overlay + dialog) مع حبس تركيز (focus trap)،
  * إغلاق بمفتاح Escape، إغلاق بالنقر على الخلفية، وإعادة التركيز إلى
@@ -124,19 +149,7 @@ const FOCUSABLE_SELECTOR =
  * @returns {{ overlayEl: HTMLDivElement, close: () => void }}
  */
 export function openAccessibleDialog({ titleId, titleText, bodyEl, closeLabel, extraDialogClass, onClose }) {
-  const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-
-  const overlayEl = document.createElement("div");
-  overlayEl.className = "overlay";
-
-  const dialogEl = document.createElement("div");
-  dialogEl.className = extraDialogClass ? `dialog ${extraDialogClass}` : "dialog";
-  dialogEl.setAttribute("role", "dialog");
-  dialogEl.setAttribute("aria-modal", "true");
-  dialogEl.setAttribute("aria-labelledby", titleId);
-
-  const headerEl = document.createElement("div");
-  headerEl.className = "dialog__header";
+  const previouslyFocused = /** @type {HTMLElement | null} */ (document.activeElement);
 
   const titleEl = document.createElement("h2");
   titleEl.className = "dialog__title";
@@ -145,17 +158,30 @@ export function openAccessibleDialog({ titleId, titleText, bodyEl, closeLabel, e
 
   const closeBtn = document.createElement("button");
   closeBtn.type = "button";
-  closeBtn.className = "btn btn--icon btn--ghost";
+  closeBtn.className = "btn btn--icon";
   closeBtn.setAttribute("aria-label", closeLabel);
-  closeBtn.innerHTML =
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
-  closeBtn.addEventListener("click", () => close());
+  closeBtn.title = closeLabel;
+  closeBtn.append(buildCloseIcon());
 
+  const headerEl = document.createElement("div");
+  headerEl.className = "dialog__header";
   headerEl.append(titleEl, closeBtn);
+
+  const dialogEl = document.createElement("div");
+  dialogEl.className = extraDialogClass ? `dialog ${extraDialogClass}` : "dialog";
+  dialogEl.setAttribute("role", "dialog");
+  dialogEl.setAttribute("aria-modal", "true");
+  dialogEl.setAttribute("aria-labelledby", titleId);
   dialogEl.append(headerEl, bodyEl);
+
+  const overlayEl = document.createElement("div");
+  overlayEl.className = "overlay";
   overlayEl.append(dialogEl);
 
-  function onKeydown(event) {
+  let closed = false;
+
+  /** @param {KeyboardEvent} event */
+  const handleKeydown = (event) => {
     if (event.key === "Escape") {
       event.preventDefault();
       close();
@@ -163,137 +189,155 @@ export function openAccessibleDialog({ titleId, titleText, bodyEl, closeLabel, e
     }
     if (event.key !== "Tab") return;
 
-    const focusable = Array.from(dialogEl.querySelectorAll(FOCUSABLE_SELECTOR)).filter(
-      /** @returns {el is HTMLElement} */ (el) => el instanceof HTMLElement && el.offsetParent !== null,
-    );
-    if (focusable.length === 0) return;
+    // offsetParent === null filters out display:none elements.
+    const focusable = /** @type {HTMLElement[]} */ (
+      Array.from(dialogEl.querySelectorAll(FOCUSABLE_SELECTOR))
+    ).filter((el) => el.offsetParent !== null);
 
+    if (focusable.length === 0) {
+      event.preventDefault();
+      return;
+    }
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
+    const active = document.activeElement;
 
-    if (event.shiftKey && document.activeElement === first) {
+    if (event.shiftKey && active === first) {
       event.preventDefault();
       last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
+    } else if (!event.shiftKey && active === last) {
       event.preventDefault();
       first.focus();
     }
-  }
+  };
 
-  function onOverlayClick(event) {
-    if (event.target === overlayEl) close();
-  }
-
-  let closed = false;
   function close() {
     if (closed) return;
     closed = true;
-    document.removeEventListener("keydown", onKeydown, true);
-    overlayEl.removeEventListener("click", onOverlayClick);
+    // Remove by identity: a dialog may close out of order (button click).
+    const position = dialogKeydownStack.indexOf(handleKeydown);
+    if (position !== -1) dialogKeydownStack.splice(position, 1);
     overlayEl.remove();
-    if (previouslyFocused && document.contains(previouslyFocused)) {
-      previouslyFocused.focus();
-    }
-    if (onClose) onClose();
+    onClose?.();
+    previouslyFocused?.focus?.();
   }
 
-  document.addEventListener("keydown", onKeydown, true);
-  overlayEl.addEventListener("click", onOverlayClick);
+  closeBtn.addEventListener("click", close);
+  overlayEl.addEventListener("mousedown", (event) => {
+    if (event.target === overlayEl) close();
+  });
+
+  dialogKeydownStack.push(handleKeydown);
+  ensureSharedDialogKeydownListener();
   document.body.append(overlayEl);
 
   requestAnimationFrame(() => {
-    const firstFocusable = dialogEl.querySelector(FOCUSABLE_SELECTOR);
-    if (firstFocusable instanceof HTMLElement) firstFocusable.focus();
+    if (closed) return;
+    const firstFocusable = /** @type {HTMLElement | null} */ (dialogEl.querySelector(FOCUSABLE_SELECTOR));
+    firstFocusable?.focus();
   });
 
   return { overlayEl, close };
 }
 
-/**
- * يُعيد بناء container عبر renderFn() مع الحفاظ على تركيز لوحة المفاتيح
- * (keyboard focus) إن أمكن.
- *
- * لماذا هذه الأداة ضرورية: كل لوحاتنا (سلة المحذوفات، النسخ الاحتياطية،
- * المزامنة المحلية) تُعيد بناء محتوى الحوار بالكامل (container.replaceChildren()
- * ثم إعادة إنشاء كل عنصر من الصفر) بعد أي إجراء — نجاح أو فشل، محليًا أو
- * قادمًا من chrome.storage.onChanged. بلا هذه الأداة، الزر الذي كان
- * مُركَّزًا (وغالبًا هو نفس الزر الذي ضغطه المستخدم للتو) يُدمَّر ويُستبدل
- * بعنصر DOM جديد تمامًا، فيسقط التركيز صامتًا إلى <body>. النتيجة: مستخدم
- * لوحة المفاتيح أو قارئ الشاشة يُعاد به لأعلى الحوار من جديد بعد **كل**
- * إجراء بلا استثناء — مشكلة إتاحة نظامية حقيقية (WCAG 2.4.3)، لا حالة
- * حافة نادرة.
- *
- * الآلية: نلتقط "مفتاح تركيز" (data-focus-key، أو id كبديل) للعنصر
- * المُركَّز حاليًا داخل container قبل renderFn()، ثم نحاول إعادة التركيز
- * لعنصر بنفس المفتاح بعده. إن لم يعد ذلك العنصر موجودًا (مثلاً صف حُذف
- * نهائيًا)، ننتقل لأقرب بديل منطقي داخل نفس الحوار بدل ترك التركيز يسقط.
- *
- * العناصر التفاعلية التي يجب أن تحمل data-focus-key فريدًا ومستقرًا
- * (يُشتق من معرّف البيانات الفعلي — id الصف، لا فهرسه في القائمة، حتى لا
- * يتغيّر المفتاح لمجرد إعادة ترتيب) هي مسؤولية كل لوحة تستدعي هذه الأداة.
- *
- * @param {HTMLElement} container
- * @param {() => void} renderFn - يُنفَّذ container.replaceChildren() ثم إعادة
- *   بناء المحتوى بداخله (متزامن؛ لا يدعم renderFn غير متزامنة).
- */
-export function rerenderPreservingFocus(container, renderFn) {
-  const active = document.activeElement;
-  const hadFocus = active instanceof HTMLElement && container.contains(active);
-  const focusKey = hadFocus ? active.dataset.focusKey || active.id || null : null;
-
-  renderFn();
-
-  if (!hadFocus) return;
-
-  if (focusKey) {
-    const next =
-      container.querySelector(`[data-focus-key="${cssEscape(focusKey)}"]`) ||
-      (active.id ? document.getElementById(active.id) : null);
-    if (next instanceof HTMLElement) {
-      next.focus();
-      return;
-    }
-  }
-
-  // العنصر السابق لم يعد موجودًا (مثلاً صف حُذف نهائيًا فعليًا) — ننتقل
-  // لأقرب عنصر قابل للتركيز داخل نفس الحوار بدل ترك التركيز يسقط صامتًا.
-  const dialogEl = container.closest(".dialog");
-  const fallback = (dialogEl || container).querySelector(FOCUSABLE_SELECTOR);
-  if (fallback instanceof HTMLElement) fallback.focus();
+/** Static "X" icon built with the DOM API (no innerHTML). */
+function buildCloseIcon() {
+  const svgNs = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(svgNs, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "1.75");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(svgNs, "path");
+  path.setAttribute("d", "M6 6l12 12M18 6L6 18");
+  svg.append(path);
+  return svg;
 }
 
-export function cssEscape(value) {
-  if (typeof CSS !== "undefined" && typeof CSS.escape === "function") return CSS.escape(value);
-  return String(value).replace(/[^a-zA-Z0-9_-]/g, "\\$&"); // بديل بسيط للمتصفحات القديمة جدًا فقط
-}
+const TOAST_DURATION_MS = 2600;
+const TOAST_STACK_ID = "keepit-toast-stack";
 
 /**
- * يعرض إشعارًا عابرًا (toast) بنفس أسلوب إشعارات التطبيق الأصلية. يُعيد
- * استخدام حاوية .toast-stack الموجودة أصلاً في الصفحة إن وُجدت (لتفادي
- * تكرار حاوية موازية)، وإلا يُنشئ واحدة مؤقتة.
- *
+ * Shows a short, non-blocking message. Text is set via textContent only.
  * @param {string} message
- * @param {"success" | "error"} [variant]
+ * @param {"success" | "error" | "info"} [kind]
  */
-export function showToast(message, variant = "success") {
-  let stack = document.querySelector(".toast-stack");
-  let ownStack = false;
+export function showToast(message, kind = "success") {
+  let stack = document.getElementById(TOAST_STACK_ID);
   if (!stack) {
     stack = document.createElement("div");
+    stack.id = TOAST_STACK_ID;
     stack.className = "toast-stack";
+    stack.setAttribute("role", "status");
+    stack.setAttribute("aria-live", "polite");
     document.body.append(stack);
-    ownStack = true;
   }
 
   const toastEl = document.createElement("div");
-  toastEl.className = `toast toast--${variant}`;
-  toastEl.setAttribute("role", "status");
-  toastEl.setAttribute("aria-live", "polite");
-  toastEl.textContent = message;
+  toastEl.className = `toast toast--${kind}`;
+  const textEl = document.createElement("span");
+  textEl.textContent = message;
+  toastEl.append(textEl);
   stack.append(toastEl);
 
-  setTimeout(() => {
+  const stackEl = stack;
+  const dismiss = () => {
+    clearTimeout(timer);
     toastEl.remove();
-    if (ownStack && stack.childElementCount === 0) stack.remove();
-  }, 2600);
+    if (!stackEl.hasChildNodes()) stackEl.remove();
+  };
+  const timer = setTimeout(dismiss, TOAST_DURATION_MS);
+  toastEl.addEventListener("click", dismiss);
+}
+
+/**
+ * Re-renders a container while keeping keyboard focus, caret position and
+ * scroll offset. Rebuilding a panel body (replaceChildren) otherwise drops
+ * focus to <body> and jumps the dialog back to the top (WCAG 2.4.3).
+ *
+ * Focus is restored by the element's `data-focus-key`. If that exact element
+ * no longer exists (e.g. its row was deleted), focus goes to the element at
+ * the same position, or to the last focusable one, so it stays in the panel.
+ *
+ * @param {HTMLElement} container
+ * @param {() => void} render
+ */
+export function rerenderPreservingFocus(container, render) {
+  const active = document.activeElement;
+  const hadFocus = active instanceof HTMLElement && container.contains(active);
+  const focusIndex = hadFocus ? listFocusable(container).indexOf(/** @type {HTMLElement} */ (active)) : -1;
+  const focusKey = hadFocus ? (active.dataset.focusKey ?? "") : "";
+  const selection =
+    hadFocus && (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement)
+      ? { start: active.selectionStart, end: active.selectionEnd }
+      : null;
+
+  const scroller = container.closest(".dialog");
+  const scrollTop = scroller ? scroller.scrollTop : 0;
+
+  render();
+
+  if (scroller) scroller.scrollTop = scrollTop;
+  if (!hadFocus) return;
+
+  const focusable = listFocusable(container);
+  const byKey = focusKey ? focusable.find((el) => el.dataset.focusKey === focusKey) : undefined;
+  const target = byKey ?? focusable[Math.min(Math.max(focusIndex, 0), focusable.length - 1)];
+  if (!target) return;
+
+  target.focus({ preventScroll: true });
+  if (byKey && selection && (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) {
+    try {
+      target.setSelectionRange(selection.start, selection.end);
+    } catch {
+      // Some input types (e.g. number) do not support selection ranges.
+    }
+  }
+}
+
+/** @param {HTMLElement} container */
+function listFocusable(container) {
+  return /** @type {HTMLElement[]} */ (Array.from(container.querySelectorAll(FOCUSABLE_SELECTOR)));
 }

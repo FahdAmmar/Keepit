@@ -1443,7 +1443,15 @@
     async function Ye(t) {
         let e = await P(),
             o = oe(e, t);
-        return o.pinned = !o.pinned, o.updatedAt = Date.now(), await z(e), o
+        o.pinned = !o.pinned, o.updatedAt = Date.now();
+        // التثبيت يُرقّي المجموعة فعليًا لأعلى المصفوفة (لا مجرد علم مرئي)، حتى
+        // يكون ترتيب المصفوفة نفسه المرجع الوحيد للعرض في كل مكان — بما فيها
+        // ملف المزامنة المحلية بين المتصفحات. إلغاء التثبيت لا يُحرّك الموضع.
+        if (o.pinned) {
+            let idx = e.collections.indexOf(o);
+            idx > 0 && (e.collections.splice(idx, 1), e.collections.unshift(o))
+        }
+        return await z(e), o
     }
     async function et(t) {
         let e = await P();

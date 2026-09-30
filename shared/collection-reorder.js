@@ -5,13 +5,23 @@
  * الأصلية المجمعة. يعتمد على Pointer Events بدلاً من واجهة HTML Drag and
  * Drop لأنّها تعمل بالماوس واللمس والقلم في محركات المتصفحات الحديثة. زر
  * المقبض يدعم لوحة المفاتيح بالكامل كبديل عند عدم وجود مؤشّر دقيق.
+ *
+ * زرا نقل صريحان (▲/▼) بجانب كل مجموعة بديل أسهل وأكثر اكتشافًا من السحب —
+ * خلافًا لمقبض السحب (المُعطَّل عمدًا خارج نمط العرض «يدوي»)، يعملان دائمًا
+ * ويبدّلان نمط العرض إلى «يدوي» تلقائيًا عند أول استخدام إن لزم.
  */
 import { KEEPIT_STATE_KEY, saveCollectionOrder } from "./collection-order-store.js";
-import { COLLECTION_VIEW_KEY, COLLECTION_SORT_MODES, normalizeCollectionView } from "./collection-view.js";
+import {
+  COLLECTION_VIEW_KEY,
+  COLLECTION_SORT_MODES,
+  normalizeCollectionView,
+  setCollectionSortMode,
+} from "./collection-view.js";
 
 const LIST_SELECTOR = ".collection-list, .options__collections";
 const ROW_SELECTOR = ":scope > .collection-row";
 const HANDLE_CLASS = "keepit-collection-drag-handle";
+const MOVE_BUTTONS_CLASS = "keepit-collection-move-buttons";
 const DRAG_THRESHOLD_PX = 6;
 
 /** @type {{ pointerId: number, handle: HTMLButtonElement, row: HTMLElement, list: HTMLElement, startX: number, startY: number, previousRows: HTMLElement[], target: HTMLElement | null, moved: boolean } | null} */
@@ -29,6 +39,8 @@ function isArabic() {
 function text(key, name = "") {
   const ar = {
     handle: `اسحب لترتيب مجموعة ${name}`,
+    moveUp: `نقل مجموعة ${name} لأعلى`,
+    moveDown: `نقل مجموعة ${name} لأسفل`,
     start: `بدأ ترتيب مجموعة ${name}. استخدم السهمين للأعلى والأسفل، ثم مسافة أو Enter للحفظ، أو Escape للإلغاء.`,
     moved: `نُقلت مجموعة ${name}.`,
     saved: "تم حفظ ترتيب المجموعات.",
@@ -38,6 +50,8 @@ function text(key, name = "") {
   };
   const en = {
     handle: `Drag to reorder ${name}`,
+    moveUp: `Move ${name} up`,
+    moveDown: `Move ${name} down`,
     start: `Started reordering ${name}. Use the up and down arrows, then Space or Enter to save, or Escape to cancel.`,
     moved: `Moved ${name}.`,
     saved: "Collection order saved.",
@@ -304,6 +318,73 @@ function createHandle(row) {
   row.prepend(handle);
 }
 
+/**
+ * بديل أسهل من السحب: نقرة واحدة لأعلى/لأسفل بلا حاجة لتبديل نمط العرض
+ * إلى «يدوي» يدويًا أولًا (خلافًا لمقبض السحب، المُعطَّل عمدًا خارج ذلك
+ * النمط). الترتيب المعروض حاليًا — أيًا كان نمط الفرز الفعلي — يصبح
+ * المرجع الجديد فور النقر، فلا يقفز الصف لموضع غير متوقَّع في اللحظة
+ * التالية بحساب الخوارزمية القديم (الأبجدي/الأحدث/المثبَّتة أولًا...).
+ * @param {HTMLElement} row @param {1 | -1} direction
+ */
+async function moveByButton(row, direction) {
+  const list = row.parentElement;
+  if (!list) return;
+  const previousRows = getRows(list);
+  const index = previousRows.indexOf(row);
+  if (index < 0) return;
+  if (!moveRow(row, index + direction)) return; // عند الحدود: لا شيء يتغيّر، لا داعٍ لأي كتابة
+
+  const raw = /** @type {Record<string, any>} */ (await chrome.storage.local.get(COLLECTION_VIEW_KEY));
+  const view = normalizeCollectionView(raw[COLLECTION_VIEW_KEY]);
+  if (view.sortMode !== COLLECTION_SORT_MODES.MANUAL) {
+    await setCollectionSortMode(COLLECTION_SORT_MODES.MANUAL);
+  }
+
+  await saveListOrder(list, previousRows);
+  updateMoveButtonsState(list);
+}
+
+/** @param {1 | -1} direction @param {HTMLElement} row */
+function createMoveButton(direction, row) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = `${MOVE_BUTTONS_CLASS}__btn`;
+  const label = direction === -1 ? text("moveUp", getRowName(row)) : text("moveDown", getRowName(row));
+  button.setAttribute("aria-label", label);
+  button.title = label;
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 12 8");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("focusable", "false");
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", direction === -1 ? "M6 0 11 7H1Z" : "M6 8 1 1H11Z");
+  svg.append(path);
+  button.append(svg);
+  button.addEventListener("click", (event) => {
+    event.stopPropagation();
+    void moveByButton(row, direction).catch((error) => console.error("[Keepit collection order] move failed", error));
+  });
+  return button;
+}
+
+/** @param {HTMLElement} row */
+function createMoveButtons(row) {
+  const group = document.createElement("span");
+  group.className = MOVE_BUTTONS_CLASS;
+  group.append(createMoveButton(-1, row), createMoveButton(1, row));
+  return group;
+}
+
+/** يُحدِّث تعطيل الزرين عند طرفي القائمة بحسب الترتيب المعروض فعليًا الآن. @param {Element} list */
+function updateMoveButtonsState(list) {
+  const rows = getRows(list);
+  rows.forEach((row, index) => {
+    const [up, down] = row.querySelector(`.${MOVE_BUTTONS_CLASS}`)?.children ?? [];
+    if (up instanceof HTMLButtonElement) up.disabled = index === 0;
+    if (down instanceof HTMLButtonElement) down.disabled = index === rows.length - 1;
+  });
+}
+
 async function synchronizeList(list) {
   if (!list.isConnected) return;
   const rows = getRows(list);
@@ -323,7 +404,9 @@ async function synchronizeList(list) {
     const [collection] = unusedCollections.splice(index, 1);
     row.dataset.keepitCollectionId = collection.id;
     if (!row.querySelector(`.${HANDLE_CLASS}`)) createHandle(row);
+    if (!row.querySelector(`.${MOVE_BUTTONS_CLASS}`)) row.querySelector(`.${HANDLE_CLASS}`)?.after(createMoveButtons(row));
   }
+  updateMoveButtonsState(list); // بصرف النظر عن نمط الفرز — أزرار النقل تعمل في كل الأنماط
 
   // شاشة عرض المجموعات (collection-view-ui.js) تتولى ترتيب الصفوف بنفسها
   // كلما اختار المستخدم نمط فرز غير يدوي. فرض ترتيبنا الخام هنا أيضًا في
@@ -341,7 +424,10 @@ async function synchronizeList(list) {
     (orderIndex.get(a.dataset.keepitCollectionId) ?? Number.MAX_SAFE_INTEGER) -
     (orderIndex.get(b.dataset.keepitCollectionId) ?? Number.MAX_SAFE_INTEGER),
   );
-  if (sortedRows.some((row, index) => row !== sortableRows[index])) list.append(...sortedRows);
+  if (sortedRows.some((row, index) => row !== sortableRows[index])) {
+    list.append(...sortedRows);
+    updateMoveButtonsState(list); // الترتيب تغيّر فعليًا الآن، أعد حساب حالتي التعطيل
+  }
 }
 
 function refreshLists() {

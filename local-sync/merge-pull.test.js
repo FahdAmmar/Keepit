@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import "../shared/dedup.js"; // يُلحق globalThis.KeepitDedup — تعتمد عليه مباشرة merge-pull.js
 import { KEEPIT_STATE_KEY } from "./constants.js";
+import { COLLECTION_VIEW_KEY } from "../shared/collection-view.js";
 
 // نُحاكي reader.js فقط (طبقة I/O الفعلية عبر File System Access API غير
 // متاحة في بيئة الاختبار أصلًا) — كل شيء آخر (الدمج، التحقق، المقارنة)
@@ -126,6 +127,69 @@ describe("pullFromLocalFolder", () => {
       expect(getCallCountRef()).toBeGreaterThan(2);
     },
   );
+
+  it(
+    "يعتمد ترتيب الملف عند الدمج بدل إبقاء الترتيب المحلي القديم لمجموعات موجودة مسبقًا " +
+      "(هذا هو إصلاح توحيد الترتيب بين المتصفحات)",
+    async () => {
+      // محليًا: ب ثم أ. الملف (كُتب من متصفح آخر بعد ترتيب/تثبيت هناك): أ ثم ب.
+      const { store } = installChromeStorageMock(makeState([col("b", "ب"), col("a", "أ")]));
+      readStateFromLocalFolder.mockResolvedValue({
+        ok: true,
+        collections: [
+          { name: "أ", color: "indigo", pinned: false, items: [] },
+          { name: "ب", color: "indigo", pinned: false, items: [] },
+        ],
+      });
+
+      const result = await pullFromLocalFolder({ fileName: "keepit.json", mode: "merge" });
+      expect(result.ok).toBe(true);
+      expect(result.changed).toBe(true);
+      expect(store[KEEPIT_STATE_KEY].collections.map((c) => c.name)).toEqual(["أ", "ب"]);
+    },
+  );
+
+  it("مجموعة محلية لم تصل الملف بعد تبقى في آخر القائمة بدل أن تُفقَد من الترتيب", async () => {
+    // محليًا: أ (في الملف) ثم مسودة (لم تُدفَع للملف بعد — مثلًا فشلت آخر كتابة).
+    const { store } = installChromeStorageMock(makeState([col("a", "أ"), col("draft", "مسودة")]));
+    readStateFromLocalFolder.mockResolvedValue({
+      ok: true,
+      collections: [{ name: "أ", color: "indigo", pinned: false, items: [] }],
+    });
+
+    await pullFromLocalFolder({ fileName: "keepit.json", mode: "merge" });
+    expect(store[KEEPIT_STATE_KEY].collections.map((c) => c.name)).toEqual(["أ", "مسودة"]);
+  });
+
+  it("يعتمد نمط عرض المجموعات من ملف المزامنة إن اختلف عن المحلي", async () => {
+    const { store } = installChromeStorageMock(makeState([col("a", "أ")]));
+    store[COLLECTION_VIEW_KEY] = { sortMode: "manual" };
+    readStateFromLocalFolder.mockResolvedValue({
+      ok: true,
+      collections: [{ name: "أ", color: "indigo", pinned: false, items: [] }],
+      collectionView: "pinned-first",
+    });
+
+    await pullFromLocalFolder({ fileName: "keepit.json", mode: "merge" });
+    expect(store[COLLECTION_VIEW_KEY]).toEqual({ sortMode: "pinned-first" });
+  });
+
+  it("لا يكتب نمط العرض إن كان مطابقًا للمحلي أصلًا، ولا إن كان الملف لا يحمل الحقل إطلاقًا", async () => {
+    const { store } = installChromeStorageMock(makeState([col("a", "أ")]));
+    store[COLLECTION_VIEW_KEY] = { sortMode: "alpha" };
+    readStateFromLocalFolder.mockResolvedValue({
+      ok: true,
+      collections: [{ name: "أ", color: "indigo", pinned: false, items: [] }],
+      collectionView: "alpha",
+    });
+
+    await pullFromLocalFolder({ fileName: "keepit.json", mode: "merge" });
+    // القيمة نفسها لم تتغيّر، ولم تُكتَب مجددًا بلا داعٍ.
+    expect(store[COLLECTION_VIEW_KEY]).toEqual({ sortMode: "alpha" });
+    expect(globalThis.chrome.storage.local.set).not.toHaveBeenCalledWith(
+      expect.objectContaining({ [COLLECTION_VIEW_KEY]: expect.anything() }),
+    );
+  });
 
   it("وضع الاستبدال (replace) يتجاهل التصنيفات المحلية غير الموجودة في الملف كما هو مُوثَّق ومقصود", async () => {
     installChromeStorageMock(makeState([col("will-be-replaced", "سيُستبدَل")]));

@@ -68,7 +68,17 @@ describe("local-sync/reader.js — readStateFromLocalFolder", () => {
     getDirectoryHandle.mockResolvedValue(
       makeDirHandle({ fileText: JSON.stringify({ app: "keepit", collections }) }),
     );
-    expect(await readStateFromLocalFolder({})).toEqual({ ok: true, collections });
+    // لا حقل collectionView في هذا الملف (نسخة أقدم من الميزة) → null.
+    expect(await readStateFromLocalFolder({})).toEqual({ ok: true, collections, collectionView: null });
+  });
+
+  it("تُرجع collectionView عندما يحمله الملف وكان قيمة معروفة", async () => {
+    const collections = [{ id: "x", name: "Test", color: "indigo", pinned: false, updatedAt: 1, items: [] }];
+    getDirectoryHandle.mockResolvedValue(
+      makeDirHandle({ fileText: JSON.stringify({ app: "keepit", collections, collectionView: "alpha" }) }),
+    );
+    const result = await readStateFromLocalFolder({});
+    expect(result.collectionView).toBe("alpha");
   });
 
   it("تستخدم اسم الملف الافتراضي عند عدم تمرير fileName، وتُمرّر الاسم المُعطى كما هو خلاف ذلك", async () => {

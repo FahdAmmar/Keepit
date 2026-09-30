@@ -11,14 +11,14 @@
  * لسحبه بعد).
  */
 import { getDirectoryHandle } from "./handle-store.js";
-import { extractExportCollections, ImportSchemaError } from "./import-schema.js";
+import { extractExportCollections, extractCollectionView, ImportSchemaError } from "./import-schema.js";
 import { DEFAULT_FILE_NAME, SYNC_ERRORS } from "./constants.js";
 import { mapDomError } from "./dom-error.js";
 
 /**
  * @param {{ fileName?: string }} params
  * @returns {Promise<
- *   | { ok: true, collections: Array<any> | null }
+ *   | { ok: true, collections: Array<any> | null, collectionView?: string | null }
  *   | { ok: false, error: string }
  * >}
  */
@@ -62,7 +62,7 @@ export async function readStateFromLocalFolder({ fileName }) {
     }
 
     const collections = extractExportCollections(parsed);
-    return { ok: true, collections };
+    return { ok: true, collections, collectionView: extractCollectionView(parsed) };
   } catch (err) {
     if (err instanceof ImportSchemaError) {
       return { ok: false, error: err.code };

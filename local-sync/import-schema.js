@@ -19,8 +19,10 @@
  * خطأ لحظة حدوثها.
  */
 import { SYNC_ERRORS } from "./constants.js";
+import { COLLECTION_SORT_MODES } from "../shared/collection-view.js";
 
 const VALID_URL_PROTOCOLS = new Set(["http:", "https:"]);
+const VALID_SORT_MODES = new Set(Object.values(COLLECTION_SORT_MODES));
 
 /**
  * يتحقق من الشكل العام للملف ويُرجع مصفوفة التصنيفات الخام (بصيغة التصدير)
@@ -42,10 +44,22 @@ export function extractExportCollections(parsedJson) {
 }
 
 /**
+ * يقرأ حقل "collectionView" الجانبي من ملف المزامنة (نمط فرز عرض
+ * المجموعات) إن وُجد وكان قيمة معروفة، وإلا null — كملفات كتبها إصدار
+ * أقدم من الإضافة قبل إضافة هذا الحقل، أو ملف صدّره المستخدم يدويًا.
+ * @param {unknown} parsedJson
+ * @returns {string | null}
+ */
+export function extractCollectionView(parsedJson) {
+  const value = /** @type {any} */ (parsedJson)?.collectionView;
+  return VALID_SORT_MODES.has(value) ? value : null;
+}
+
+/**
  * يحوّل مصفوفة تصنيفات بصيغة التصدير إلى كائنات بالشكل الداخلي، مع توليد
  * معرّفات وحقول تشغيلية جديدة تمامًا (id، order، updatedAt). أما pinned
- * فتُقرأ من الملف نفسه (وليست دائمًا false) لأن export-schema.js يكتبها
- * الآن عمدًا لأغراض المزامنة بين المتصفحات.
+ * وcreatedAt فتُقرآن من الملف نفسه عند توفّرهما (وليس بقيمة افتراضية دائمًا)
+ * لأن export-schema.js يكتبهما الآن عمدًا لأغراض المزامنة بين المتصفحات.
  * التصنيفات/العناصر غير الصالحة تُتجاهَل بصمت وتُحتسَب في العدّاد المُرجَع.
  *
  * @param {Array<any>} exportCollections
@@ -84,7 +98,11 @@ export function toInternalCollections(exportCollections) {
       name,
       color: typeof raw.color === "string" && raw.color ? raw.color : "indigo",
       pinned: raw.pinned === true,
-      createdAt: now,
+      // منذ 1.15.0 الملف قد يحمل createdAt فعليًا (راجع mapCollection في
+      // export-schema.js)؛ نعتمده إن كان رقمًا صالحًا حتى يتطابق تاريخ
+      // الإنشاء بين المتصفحات بدل أن يُستبدَل بلحظة الاستيراد في كل مرة —
+      // وإلا (ملف أقدم من هذه الميزة) نرجع لختم لحظة الاستيراد كما كان.
+      createdAt: Number.isFinite(raw.createdAt) ? raw.createdAt : now,
       updatedAt: now,
       items: internalItems,
     });

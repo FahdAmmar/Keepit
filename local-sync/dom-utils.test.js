@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { keepAttached } from "./dom-utils.js";
+import { keepAttached, openAccessibleDialog } from "./dom-utils.js";
 
 // انتكاسة سابقة: كان الإصلاح الأول يعتمد على معالج chrome.storage.onChanged
 // لإعادة إلحاق زر اللوحة بعد إعادة بناء شريط الأدوات. تحقّقنا في متصفح
@@ -112,5 +112,84 @@ describe("keepAttached", () => {
 
     expect(container.contains(buttonA)).toBe(false);
     expect(container.contains(buttonB)).toBe(true);
+  });
+});
+
+describe("openAccessibleDialog", () => {
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  function open(onClose) {
+    return openAccessibleDialog({
+      titleId: `t-${Math.random()}`,
+      titleText: "عنوان",
+      bodyEl: document.createElement("div"),
+      closeLabel: "إغلاق",
+      onClose,
+    });
+  }
+
+  function pressEscape() {
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  }
+
+  it("Escape يُغلق حوارًا واحدًا ويستدعي onClose", () => {
+    let closed = false;
+    open(() => (closed = true));
+    pressEscape();
+    expect(closed).toBe(true);
+  });
+
+  it(
+    "حوار متداخل فوق حوار آخر مفتوح (مثل تأكيد فوق لوحة): Escape يُغلق العلوي فقط، لا كليهما معًا " +
+      "(انتكاسة سابقة فعلية — راجع تعليق dialogKeydownStack في dom-utils.js)",
+    () => {
+      let outerClosed = false;
+      let innerClosed = false;
+      open(() => (outerClosed = true));
+      open(() => (innerClosed = true));
+
+      pressEscape();
+      expect(innerClosed).toBe(true);
+      expect(outerClosed).toBe(false);
+
+      pressEscape(); // الآن الحوار الخارجي هو الوحيد المتبقي، فيُغلَق هو
+      expect(outerClosed).toBe(true);
+    },
+  );
+
+  it("إغلاق حوار داخلي بطريقة أخرى (لا Escape) لا يُفسد ترتيب مكدّس الحوارات المتبقية", () => {
+    let outerClosed = false;
+    let innerClosed = false;
+    open(() => (outerClosed = true));
+    const { close: closeInner } = open(() => (innerClosed = true));
+
+    closeInner(); // إغلاق مباشر (مثلًا بزر الإغلاق)، لا عبر لوحة المفاتيح
+    expect(innerClosed).toBe(true);
+    expect(outerClosed).toBe(false);
+
+    pressEscape(); // يجب أن يصل الآن للحوار الخارجي المتبقي فعليًا
+    expect(outerClosed).toBe(true);
+  });
+
+  it("Tab من آخر عنصر قابل للتركيز يلف إلى أول عنصر داخل الحوار (حبس التركيز)", () => {
+    const bodyEl = document.createElement("div");
+    const first = document.createElement("button");
+    const last = document.createElement("button");
+    bodyEl.append(first, last);
+    openAccessibleDialog({ titleId: "t", titleText: "عنوان", bodyEl, closeLabel: "إغلاق" });
+
+    // jsdom لا يحسب تخطيطًا فعليًا فيبقي offsetParent null دائمًا؛ الكود
+    // الحقيقي يستخدمه لتصفية العناصر المخفية (display:none) عن حبس التركيز
+    // — قيمة وهمية هنا لمحاكاة "مرئي" فقط، لا تغيير في السلوك المُختبَر.
+    Object.defineProperty(first, "offsetParent", { value: bodyEl, configurable: true });
+    Object.defineProperty(last, "offsetParent", { value: bodyEl, configurable: true });
+
+    last.focus();
+    const event = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    document.dispatchEvent(event);
+
+    expect(document.activeElement).toBe(first);
   });
 });

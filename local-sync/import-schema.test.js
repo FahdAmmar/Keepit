@@ -1,6 +1,20 @@
 import { describe, it, expect } from "vitest";
-import { extractExportCollections, toInternalCollections, ImportSchemaError } from "./import-schema.js";
+import { extractExportCollections, extractCollectionView, toInternalCollections, ImportSchemaError } from "./import-schema.js";
 import { SYNC_ERRORS } from "./constants.js";
+
+describe("extractCollectionView", () => {
+  it("يقرأ نمط عرض معروف من الملف", () => {
+    expect(extractCollectionView({ collectionView: "pinned-first" })).toBe("pinned-first");
+  });
+
+  it.each([
+    ["الحقل غير موجود", {}],
+    ["قيمة غير معروفة", { collectionView: "not-a-real-mode" }],
+    ["ليست نصًا", { collectionView: 123 }],
+  ])("تُرجع null عند %s", (_label, input) => {
+    expect(extractCollectionView(input)).toBeNull();
+  });
+});
 
 describe("extractExportCollections", () => {
   it("يقبل ملفًا صالحًا ويُرجع مصفوفة تصنيفاته", () => {
@@ -142,6 +156,15 @@ describe("toInternalCollections", () => {
     ]);
     expect(collections[0].items[0].createdAt).toBe(1700000000000);
     expect(collections[0].items[1].createdAt).toBeGreaterThan(1700000000000);
+  });
+
+  it("يحافظ على createdAt الأصلي للمجموعة نفسها (لا لحظة الاستيراد فقط)", () => {
+    const { collections } = toInternalCollections([
+      { name: "لها تاريخ", createdAt: 1700000000000, items: [] },
+      { name: "بلا تاريخ", items: [] },
+    ]);
+    expect(collections[0].createdAt).toBe(1700000000000);
+    expect(collections[1].createdAt).toBeGreaterThan(1700000000000);
   });
 
   it("يُرقِّم حقل order تصاعديًا حسب ترتيب العناصر الصالحة فقط (لا يحسب المتجاهَل)", () => {

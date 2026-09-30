@@ -15,6 +15,7 @@ import { getDirectoryHandle } from "./handle-store.js";
 import { buildExportPayload } from "./export-schema.js";
 import { DEFAULT_FILE_NAME, SYNC_ERRORS } from "./constants.js";
 import { mapDomError } from "./dom-error.js";
+import { COLLECTION_VIEW_KEY, normalizeCollectionView } from "../shared/collection-view.js";
 
 const UNSAFE_FILENAME_CHARS = /[\/\\:*?"<>|\u0000-\u001F]/;
 
@@ -41,7 +42,14 @@ export async function writeStateToLocalFolder({ state, fileName }) {
 
     const safeName = sanitizeFileName(fileName) || DEFAULT_FILE_NAME;
     const payload = buildExportPayload(state);
-    const json = JSON.stringify(payload, null, 2);
+
+    // نمط "الفرز حسب" (يدوي/المثبّتة أولًا/...) حقل جانبي هنا فقط (وليس
+    // جزءًا من buildExportPayload المشتركة) لأنها تُستخدَم أيضًا من
+    // اللقطات (snapshots) وجسر الإشارات المرجعية، حيث لا معنى لتفضيل عرض
+    // خاص بمتصفح بعينه. merge-pull.js في الطرف المقابل يقرأه لمطابقة شكل
+    // العرض بين كل المتصفحات، ويتجاهله بأمان أي ملف لا يحمله (نسخة أقدم).
+    const { [COLLECTION_VIEW_KEY]: collectionView } = await chrome.storage.local.get(COLLECTION_VIEW_KEY);
+    const json = JSON.stringify({ ...payload, collectionView: normalizeCollectionView(collectionView).sortMode }, null, 2);
 
     const fileHandle = await dirHandle.getFileHandle(safeName, { create: true });
     const writable = await fileHandle.createWritable();

@@ -41,6 +41,16 @@ describe("buildExportPayload", () => {
     expect(buildExportPayload(state).collections[0].pinned).toBe(true);
   });
 
+  it("يُدرج createdAt الفعلي للمجموعة (تعتمده أنماط الفرز الأحدث/الأقدم أولًا)", () => {
+    const state = { collections: [{ name: "أ", createdAt: 1700000000000, items: [] }] };
+    expect(buildExportPayload(state).collections[0].createdAt).toBe(1700000000000);
+  });
+
+  it("يستخدم الوقت الحالي إن كان createdAt غير رقم صالح", () => {
+    const state = { collections: [{ name: "أ", items: [] }] };
+    expect(typeof buildExportPayload(state).collections[0].createdAt).toBe("number");
+  });
+
   it("لا يُدرج faviconUrl أو note الفارغين", () => {
     const state = {
       collections: [{ name: "أ", items: [{ url: "https://x.com/", title: "X", faviconUrl: "", note: "" }] }],

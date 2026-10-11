@@ -13,7 +13,6 @@ export default defineConfig({
         "trash/**/*.js",
         "snapshots/**/*.js",
         "bookmarks-bridge/**/*.js",
-        "search-enhance/**/*.js",
         "item-manager/**/*.js",
       ],
       exclude: ["**/*.test.js"],

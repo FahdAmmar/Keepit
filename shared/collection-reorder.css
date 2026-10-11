@@ -3,8 +3,8 @@
   display: inline-grid;
   place-items: center;
   align-self: stretch;
-  width: 30px;
-  min-width: 30px;
+  width: 26px;
+  min-width: 26px;
   padding: 0;
   border: 0;
   border-radius: var(--radius-md, 8px);
@@ -34,44 +34,38 @@
   fill: currentColor;
 }
 
-.keepit-collection-move-buttons {
-  display: inline-flex;
-  flex-direction: column;
-  align-self: stretch;
-  justify-content: center;
-  gap: 1px;
+.keepit-collection-position {
+  flex: 0 0 auto;
+  align-self: center;
+  width: 34px;
+  min-height: 30px;
+  padding: 0 2px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md, 8px);
+  color: var(--color-text);
+  background: var(--color-surface);
+  font: inherit;
+  font-size: var(--fs-xs, 12px);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  -moz-appearance: textfield;
+  appearance: textfield;
 }
 
-.keepit-collection-move-buttons__btn {
-  display: inline-grid;
-  place-items: center;
-  width: 20px;
-  height: 15px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-sm, 4px);
-  color: var(--color-text-tertiary);
-  background: transparent;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
+.keepit-collection-position::-webkit-outer-spin-button,
+.keepit-collection-position::-webkit-inner-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
 }
 
-.keepit-collection-move-buttons__btn:hover:not(:disabled),
-.keepit-collection-move-buttons__btn:focus-visible {
-  color: var(--color-primary);
-  background: var(--color-primary-tint);
-  outline: none;
+.keepit-collection-position:hover {
+  border-color: var(--color-border-strong);
 }
 
-.keepit-collection-move-buttons__btn:disabled {
-  opacity: 0.3;
-  cursor: not-allowed;
-}
-
-.keepit-collection-move-buttons__btn svg {
-  width: 10px;
-  height: 7px;
-  fill: currentColor;
+.keepit-collection-position:focus-visible {
+  border-color: var(--color-primary);
+  outline: 2px solid var(--color-primary-tint);
+  outline-offset: 0;
 }
 
 .keepit-collection-row--dragging {

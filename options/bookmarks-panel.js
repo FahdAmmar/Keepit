@@ -16,6 +16,7 @@
  * أخرى بالمشروع.
  */
 import { waitForElement, openAccessibleDialog, showToast, rerenderPreservingFocus, keepAttached } from "../local-sync/dom-utils.js";
+import { insertInOrder } from "../shared/toolbar-order.js";
 import {
   readFoldersForPicker,
   readNormalizedCollectionsFromFolder,
@@ -72,8 +73,9 @@ function mountTriggerButton(container) {
   triggerBtnEl.innerHTML = ICON_BOOKMARK;
   triggerBtnEl.addEventListener("click", openPanel);
   updateTriggerAria();
-  container.append(triggerBtnEl);
-  keepAttached(".options__topbar-actions", triggerBtnEl);
+  triggerBtnEl.dataset.keepitOrder = "30"; // fixed slot: matches the script order in options/index.html
+  insertInOrder(container, triggerBtnEl);
+  keepAttached(".options__topbar-actions", triggerBtnEl, insertInOrder);
 }
 
 function updateTriggerAria() {

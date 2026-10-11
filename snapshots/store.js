@@ -165,6 +165,24 @@ export async function deleteSnapshot(snapshotId) {
 }
 
 /**
+ * يحذف جميع النسخ الاحتياطية دفعة واحدة. لا يلمس keepit:state إطلاقًا، فلا
+ * يتأثر أي تصنيف أو موقع حالي.
+ * @returns {Promise<number>} عدد النسخ التي حُذفت فعليًا
+ */
+export async function deleteAllSnapshots() {
+  let deletedCount = 0;
+  await writeStateOptimistically(
+    SNAPSHOTS_KEY,
+    (current) => {
+      deletedCount = (current.snapshots ?? []).length;
+      return { snapshots: [] };
+    },
+    EMPTY_SNAPSHOTS,
+  );
+  return deletedCount;
+}
+
+/**
  * يستعيد نسخة احتياطية.
  * @param {string} snapshotId
  * @param {"merge" | "replace"} mode

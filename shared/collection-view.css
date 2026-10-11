@@ -22,11 +22,6 @@
   align-self: flex-start;
 }
 
-.keepit-collection-list--sorted .keepit-collection-drag-handle[disabled] {
-  cursor: not-allowed;
-  opacity: 0.38;
-}
-
 @media (max-width: 520px) {
   .keepit-collection-view-control {
     width: 100%;

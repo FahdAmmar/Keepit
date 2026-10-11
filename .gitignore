@@ -24,3 +24,6 @@ coverage/
 # ملفات نظام تشغيل/محرر شائعة (اختياري، أُضيفت للاكتمال)
 .DS_Store
 Thumbs.db
+
+# Build output (npm run build)
+dist/

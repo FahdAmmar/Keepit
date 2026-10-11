@@ -28,6 +28,9 @@ jobs:
       - name: تثبيت أدوات التطوير (devDependencies فقط — لا تأثير على الإضافة المشحونة)
         run: npm ci
 
+      - name: فحص سلامة الملفات (NUL / UTF-8 / توقيعات نظام الملفات)
+        run: npm run check-integrity
+
       - name: فحص الأنواع (tsc --noEmit عبر JSDoc، بلا أي خطوة بناء)
         run: npm run typecheck
 
@@ -36,3 +39,8 @@ jobs:
 
       - name: الاختبارات (Vitest)
         run: npm run test
+
+      - name: بناء الحزمة المصغّرة والتحقق منها
+        run: |
+          npm run build
+          node scripts/validate-manifest.js dist/extension

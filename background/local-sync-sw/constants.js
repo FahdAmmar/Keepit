@@ -40,7 +40,7 @@ self.KeepitLocalSyncConstants = {
   PULL_ALARM_NAME: "keepit-local-sync/pull-alarm",
 
   // الفاصل الزمني بين كل فحص دوري (دقائق).
-  PULL_INTERVAL_MINUTES: 2,
+  PULL_INTERVAL_MINUTES: 5,
 
   // أقصى مهلة انتظار لرد مستند offscreen قبل اعتبار الطلب فاشلاً (مللي ثانية).
   WRITE_TIMEOUT_MS: 8000,

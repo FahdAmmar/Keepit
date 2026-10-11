@@ -5,6 +5,7 @@ import {
   readSnapshots,
   takeManualSnapshot,
   deleteSnapshot,
+  deleteAllSnapshots,
   restoreSnapshot,
   pruneSnapshots,
   buildSnapshotDownloadPayload,
@@ -87,6 +88,24 @@ describe("snapshots/store", () => {
       await deleteSnapshot("s1");
       const remaining = await readSnapshots();
       expect(remaining.map((s) => s.id)).toEqual(["s2"]);
+    });
+  });
+
+  describe("deleteAllSnapshots", () => {
+    it("يحذف كل النسخ ويُعيد عددها دون المساس بالتصنيفات الحالية", async () => {
+      store[KEEPIT_STATE_KEY] = { schemaVersion: 1, collections: [col("c1", "حالي")], lastUsedCollectionId: null };
+      store[SNAPSHOTS_KEY] = { snapshots: [snap("s1", 100), snap("s2", 200), snap("s3", 300)] };
+
+      const deleted = await deleteAllSnapshots();
+
+      expect(deleted).toBe(3);
+      expect(await readSnapshots()).toEqual([]);
+      expect(store[KEEPIT_STATE_KEY].collections.map((c) => c.id)).toEqual(["c1"]);
+    });
+
+    it("لا يفشل ولا يكتب شيئًا عندما لا توجد نسخ أصلًا", async () => {
+      expect(await deleteAllSnapshots()).toBe(0);
+      expect(await readSnapshots()).toEqual([]);
     });
   });
 

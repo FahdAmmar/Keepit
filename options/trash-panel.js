@@ -10,9 +10,10 @@
  * عن الواجهة والتحكم.
  */
 import { waitForElement, openAccessibleDialog, showToast, rerenderPreservingFocus, keepAttached } from "../local-sync/dom-utils.js";
+import { insertInOrder } from "../shared/toolbar-order.js";
 import { confirmDestructive } from "../shared/confirm-dialog.js";
 import { formatRelativeTime } from "../shared/format-time.js";
-import { isSafeFaviconUrl } from "../shared/safe-favicon.js";
+import { faviconSrc } from "../shared/favicon-src.js";
 import { readTrashEntries, restoreEntry, deleteEntryPermanently, emptyTrash } from "../trash/store.js";
 import { t, resolveLocale } from "../trash/i18n.js";
 import { TRASH_KEY, KEEPIT_LOCALE_KEY, RETENTION_DAYS } from "../trash/constants.js";
@@ -91,8 +92,9 @@ function mountTriggerButton(container) {
   updateTriggerAria();
   updateTriggerBadge();
 
-  container.append(triggerBtnEl);
-  keepAttached(".options__topbar-actions", triggerBtnEl);
+  triggerBtnEl.dataset.keepitOrder = "10"; // fixed slot: matches the script order in options/index.html
+  insertInOrder(container, triggerBtnEl);
+  keepAttached(".options__topbar-actions", triggerBtnEl, insertInOrder);
 }
 
 function updateTriggerAria() {
@@ -188,11 +190,12 @@ function buildEntryRow(entry, locale) {
   iconWrap.className = "keepit-trash-row__icon";
   if (entry.kind === "collection") {
     iconWrap.innerHTML = ICON_FOLDER;
-  } else if (isSafeFaviconUrl(entry.item.faviconUrl)) {
+  } else if (faviconSrc(entry.item.url, entry.item.faviconUrl)) {
     const img = document.createElement("img");
-    img.src = entry.item.faviconUrl;
+    img.src = /** @type {string} */ (faviconSrc(entry.item.url, entry.item.faviconUrl));
     img.alt = "";
     img.loading = "lazy";
+    img.addEventListener("error", () => (iconWrap.innerHTML = ICON_LINK), { once: true });
     iconWrap.append(img);
   } else {
     iconWrap.innerHTML = ICON_LINK;

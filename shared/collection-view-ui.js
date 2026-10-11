@@ -1,11 +1,14 @@
 import {
   COLLECTION_SORT_MODES,
   COLLECTION_VIEW_KEY,
+  REORDER_END_EVENT,
+  isListReordering,
   normalizeCollectionView,
   setCollectionSortMode,
   sortCollectionsForView,
 } from "./collection-view.js";
 import { KEEPIT_STATE_KEY } from "./collection-order-store.js";
+import { touchesSelector } from "./mutation-filter.js";
 
 const LIST_SELECTOR = ".collection-list, .options__collections";
 const CONTROL_CLASS = "keepit-collection-view-control";
@@ -25,7 +28,6 @@ function strings() {
         newest: "الأحدث أولًا",
         oldest: "الأقدم أولًا",
         alpha: "أبجديًا",
-        dragDisabled: "اختر «ترتيب يدوي» لاستخدام السحب والإفلات.",
       }
     : {
         label: "Sort collections",
@@ -34,7 +36,6 @@ function strings() {
         newest: "Newest first",
         oldest: "Oldest first",
         alpha: "Alphabetical",
-        dragDisabled: "Choose Manual order to use drag and drop.",
       };
 }
 
@@ -106,7 +107,9 @@ function reconcileRows(list, collections) {
 
 async function arrangeList(list) {
   installControl(list);
+  if (isListReordering(list)) return;
   const data = /** @type {Record<string, any>} */ (await chrome.storage.local.get([KEEPIT_STATE_KEY, COLLECTION_VIEW_KEY]));
+  if (isListReordering(list)) return; // بدأ سحب أثناء القراءة؛ لا نُفسده
   currentView = normalizeCollectionView(data[COLLECTION_VIEW_KEY]);
   const collections = Array.isArray(data[KEEPIT_STATE_KEY]?.collections) ? data[KEEPIT_STATE_KEY].collections : [];
   const desired = sortCollectionsForView(collections, currentView, document.documentElement.lang || "ar");
@@ -118,10 +121,6 @@ async function arrangeList(list) {
   const manual = currentView.sortMode === COLLECTION_SORT_MODES.MANUAL;
   list.dataset.keepitOrderMode = currentView.sortMode;
   list.classList.toggle("keepit-collection-list--sorted", !manual);
-  for (const handle of list.querySelectorAll(".keepit-collection-drag-handle")) {
-    handle.toggleAttribute("disabled", !manual);
-    handle.setAttribute("title", manual ? handle.getAttribute("aria-label") ?? "" : strings().dragDisabled);
-  }
   const select = /** @type {HTMLSelectElement | null} */ (document.querySelector(`.${CONTROL_CLASS} select`));
   if (select && select.value !== currentView.sortMode) select.value = currentView.sortMode;
 }
@@ -143,7 +142,10 @@ function scheduleRefresh() {
 
 function mount() {
   scheduleRefresh();
-  new MutationObserver(scheduleRefresh).observe(document.body, { childList: true, subtree: true });
+  new MutationObserver((mutations) => {
+    if (touchesSelector(mutations, LIST_SELECTOR)) scheduleRefresh();
+  }).observe(document.body, { childList: true, subtree: true });
+  document.addEventListener(REORDER_END_EVENT, scheduleRefresh);
   chrome.storage.onChanged.addListener((changes, areaName) => {
     if (areaName === "local" && (changes[KEEPIT_STATE_KEY] || changes[COLLECTION_VIEW_KEY])) scheduleRefresh();
   });

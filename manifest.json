@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
   "name": "Keepit",
-  "version": "1.16.0",
-  "description": "احفظ مواقعك المفضّلة في مجموعات منظّمة وملوّنة.",
+  "version": "1.17.1",
+  "description": "Save favorite sites into color-coded collections. Local only: no account, no server.",
+  "minimum_chrome_version": "116",
   "icons": {
     "16": "icons/icon16.png",
     "32": "icons/icon32.png",
@@ -10,8 +11,8 @@
     "128": "icons/icon128.png"
   },
   "action": {
-    "default_popup": "popup/index.html",
     "default_title": "Keepit",
+    "default_popup": "popup/index.html",
     "default_icon": {
       "16": "icons/icon16.png",
       "32": "icons/icon32.png",
@@ -19,32 +20,33 @@
       "128": "icons/icon128.png"
     }
   },
+  "background": {
+    "service_worker": "background/service-worker.js"
+  },
   "options_ui": {
     "page": "options/index.html",
     "open_in_tab": true
   },
+  "permissions": [
+    "storage",
+    "alarms",
+    "offscreen",
+    "contextMenus",
+    "bookmarks",
+    "activeTab",
+    "favicon"
+  ],
+  "host_permissions": [],
   "commands": {
     "save-current-tab": {
       "suggested_key": {
         "default": "Ctrl+Shift+S",
         "mac": "Command+Shift+S"
       },
-      "description": "حفظ التبويب الحالي في Keepit"
+      "description": "Save the current tab"
     }
   },
-  "permissions": [
-    "storage",
-    "contextMenus",
-    "activeTab",
-    "offscreen",
-    "alarms",
-    "bookmarks"
-  ],
-  "host_permissions": [],
   "content_security_policy": {
     "extension_pages": "script-src 'self'; object-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';"
-  },
-  "background": {
-    "service_worker": "background/service-worker.js"
   }
 }

@@ -97,6 +97,8 @@ declare global {
     KEEP_DAILY_DAYS: number;
     MAX_AGE_DAYS: number;
     MAX_SNAPSHOTS: number;
+    STORAGE_BUDGET_RATIO: number;
+    DEFAULT_QUOTA_BYTES: number;
   }
 
   // self.KeepitXxx — راجع شرح أعلاه. نُوسِّع Window (لا WorkerGlobalScope)

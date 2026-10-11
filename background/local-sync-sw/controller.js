@@ -25,7 +25,7 @@
  *   لاكتشاف أي تغيير حدث في متصفح آخر لم يصل بعد إلى هذا المتصفح. لا يوجد
  *   حدث متصفحي أصلي لـ"تغيّر ملف على القرص" (File System Access API لا
  *   يوفّر مراقبًا)، لذا الفحص الدوري هو الخيار العملي الوحيد — نُبقيه غير
- *   متكرر (كل دقيقتين) لتقليل استهلاك الموارد وإيقاظ service worker، مع
+ *   متكرر (كل 5 دقائق) لتقليل استهلاك الموارد وإيقاظ service worker، مع
  *   الاعتماد على المحفّزات الفورية (بدء التشغيل/التثبيت/فتح الواجهات) لتغطية
  *   الحالة الشائعة "فتحت المتصفح للتو" دون انتظار الدورة التالية.
  *
@@ -45,12 +45,24 @@
   /** حارس تزامن لمنع إنشاء أكثر من مستند offscreen واحد في آن واحد. */
   /** @type {Promise<void> | null} */
   let creatingOffscreenDocument = null;
+  /** عدد العمليات التي تستخدم مستند offscreen الآن؛ يُغلق عند الوصول إلى صفر. */
+  let offscreenUsers = 0;
+  /** @type {Promise<void> | null} */
+  let closingOffscreenDocument = null;
   /** حارس تزامن لمنع تشغيل أكثر من دورة "سحب" واحدة في آن واحد. */
   /** @type {Promise<void> | null} */
   let pullInFlight = null;
 
   chrome.storage.onChanged.addListener((changes, areaName) => {
     if (areaName !== "local") return;
+
+    if (C.STATUS_KEY in changes) {
+      const { oldValue, newValue } = /** @type {{ oldValue?: KeepitLocalSyncStatus, newValue?: KeepitLocalSyncStatus }} */ (
+        changes[C.STATUS_KEY]
+      );
+      if (Boolean(oldValue?.enabled) !== Boolean(newValue?.enabled)) void syncPullAlarm();
+    }
+
     if (!(C.KEEPIT_STATE_KEY in changes)) return;
 
     pendingState = /** @type {KeepitState | null} */ (changes[C.KEEPIT_STATE_KEY].newValue ?? null);
@@ -68,14 +80,25 @@
   });
 
   // --- جدولة فحص "السحب" الدوري في الخلفية --------------------------------
-  chrome.runtime.onInstalled.addListener(() => {
-    chrome.alarms.create(C.PULL_ALARM_NAME, { periodInMinutes: C.PULL_INTERVAL_MINUTES });
+  // المنبّه يوجد فقط أثناء تفعيل المزامنة، كي لا يستيقظ الـ service worker
+  // بلا فائدة كل 5 دقائق عند من لا يستخدم الميزة.
+  async function syncPullAlarm() {
+    const status = await getStatus();
+    if (!status.enabled) {
+      await chrome.alarms.clear(C.PULL_ALARM_NAME);
+      return;
+    }
+    if (!(await chrome.alarms.get(C.PULL_ALARM_NAME))) {
+      await chrome.alarms.create(C.PULL_ALARM_NAME, { periodInMinutes: C.PULL_INTERVAL_MINUTES });
+    }
+  }
+
+  function onBrowserSessionStart() {
+    void syncPullAlarm().catch((err) => console.error("[Keepit local sync] alarm setup failed", err));
     void runPull(); // فحص فوري أيضًا، لا داعي لانتظار أول دورة منبّه
-  });
-  chrome.runtime.onStartup.addListener(() => {
-    chrome.alarms.create(C.PULL_ALARM_NAME, { periodInMinutes: C.PULL_INTERVAL_MINUTES });
-    void runPull();
-  });
+  }
+  chrome.runtime.onInstalled.addListener(onBrowserSessionStart);
+  chrome.runtime.onStartup.addListener(onBrowserSessionStart);
   chrome.alarms.onAlarm.addListener((alarm) => {
     if (alarm.name !== C.PULL_ALARM_NAME) return;
     void runPull();
@@ -85,12 +108,12 @@
     const status = await getStatus();
     if (!status.enabled) return;
 
-    await ensureOffscreenDocument();
-
-    const result = await sendWriteRequest({
-      state,
-      fileName: status.fileName || C.DEFAULT_FILE_NAME,
-    });
+    const result = await withOffscreenDocument(() =>
+      sendWriteRequest({
+        state,
+        fileName: status.fileName || C.DEFAULT_FILE_NAME,
+      }),
+    );
 
     if (result.ok) {
       await setStatus({ lastSyncedAt: result.syncedAt, lastError: null });
@@ -127,12 +150,12 @@
       const status = await getStatus();
       if (!status.enabled || !status.folderName) return;
 
-      await ensureOffscreenDocument();
-
-      const result = await sendPullRequest({
-        fileName: status.fileName || C.DEFAULT_FILE_NAME,
-        mode: status.pullMode || C.PULL_MODE_MERGE,
-      });
+      const result = await withOffscreenDocument(() =>
+        sendPullRequest({
+          fileName: status.fileName || C.DEFAULT_FILE_NAME,
+          mode: status.pullMode || C.PULL_MODE_MERGE,
+        }),
+      );
 
       if (result.ok) {
         await setStatus({ lastPulledAt: Date.now(), lastPullError: null });
@@ -200,7 +223,30 @@
     });
   }
 
+  /** يشغّل المهمة داخل مستند offscreen ثم يغلقه فور خلوّه لتحرير ذاكرته. */
+  async function withOffscreenDocument(task) {
+    offscreenUsers += 1;
+    try {
+      await ensureOffscreenDocument();
+      return await task();
+    } finally {
+      offscreenUsers -= 1;
+      if (offscreenUsers === 0) {
+        // التعيين يتم في نفس الدورة قبل أي await، فلا يسبقه طلب جديد.
+        closingOffscreenDocument = chrome.offscreen
+          .closeDocument()
+          .catch(() => {}) // لا مستند مفتوح = لا شيء لإغلاقه
+          .finally(() => {
+            closingOffscreenDocument = null;
+          });
+        await closingOffscreenDocument;
+      }
+    }
+  }
+
   async function ensureOffscreenDocument() {
+    if (closingOffscreenDocument) await closingOffscreenDocument;
+
     const existing = await chrome.runtime.getContexts({
       contextTypes: ["OFFSCREEN_DOCUMENT"],
     });

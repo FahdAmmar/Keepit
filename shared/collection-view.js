@@ -4,6 +4,18 @@
  */
 export const COLLECTION_VIEW_KEY = "keepit:collection-view";
 
+/** يُطلَق على document عند انتهاء أي عملية ترتيب (حفظ أو إلغاء) ليعيد كل مُرتِّب ضبط القائمة. */
+export const REORDER_END_EVENT = "keepit:collection-reorder-end";
+
+/**
+ * أثناء السحب/الترتيب تُعلَّم القائمة بهذه السمة، فتتوقف بقية الوحدات عن
+ * إعادة ترتيب الصفوف من التخزين — وإلا أبطلت كل حركة صف أثناء السحب.
+ * @param {Element} list
+ */
+export function isListReordering(list) {
+  return /** @type {HTMLElement} */ (list).dataset.keepitReordering === "true";
+}
+
 export const COLLECTION_SORT_MODES = Object.freeze({
   MANUAL: "manual",
   PINNED_FIRST: "pinned-first",

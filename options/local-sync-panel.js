@@ -70,7 +70,7 @@ async function init() {
   mountTriggerButton(container);
 
   // فحص "سحب" فوري وصامت عند فتح صفحة الخيارات، بدل انتظار دورة المنبّه
-  // التالية (قد تصل لدقيقتين). لا نعرض إشعارًا إلا إذا تغيّر شيء فعليًا،
+  // التالية (قد تصل لـ5 دقائق). لا نعرض إشعارًا إلا إذا تغيّر شيء فعليًا،
   // حتى لا نُزعج المستخدم بإشعار "لا جديد" في كل مرة يفتح فيها الإعدادات.
   if (FS_ACCESS_SUPPORTED && currentStatus.enabled && currentStatus.folderName) {
     void checkNow(null);

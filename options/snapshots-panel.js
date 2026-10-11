@@ -10,6 +10,7 @@
  * فقط عن الواجهة والتحكم.
  */
 import { waitForElement, openAccessibleDialog, showToast, rerenderPreservingFocus, keepAttached } from "../local-sync/dom-utils.js";
+import { insertInOrder } from "../shared/toolbar-order.js";
 import { confirmDestructive } from "../shared/confirm-dialog.js";
 import { formatRelativeTime, formatAbsoluteDateTime } from "../shared/format-time.js";
 import {
@@ -17,6 +18,7 @@ import {
   takeManualSnapshot,
   restoreSnapshot,
   deleteSnapshot,
+  deleteAllSnapshots,
   buildSnapshotDownloadPayload,
 } from "../snapshots/store.js";
 import { t, resolveLocale } from "../snapshots/i18n.js";
@@ -26,6 +28,8 @@ import {
   KEEP_RECENT_COUNT,
   KEEP_DAILY_DAYS,
   MAX_AGE_DAYS,
+  STORAGE_BUDGET_RATIO,
+  DEFAULT_QUOTA_BYTES,
 } from "../snapshots/constants.js";
 
 const ICON_HISTORY = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5A8 8 0 1 1 5.5 15M4 9.5V4M4 9.5h5.5M12 8v4.5l3 2"/></svg>`;
@@ -86,8 +90,9 @@ function mountTriggerButton(container) {
   triggerBtnEl.innerHTML = ICON_HISTORY;
   triggerBtnEl.addEventListener("click", openPanel);
   updateTriggerAria();
-  container.append(triggerBtnEl);
-  keepAttached(".options__topbar-actions", triggerBtnEl);
+  triggerBtnEl.dataset.keepitOrder = "20"; // fixed slot: matches the script order in options/index.html
+  insertInOrder(container, triggerBtnEl);
+  keepAttached(".options__topbar-actions", triggerBtnEl, insertInOrder);
 }
 
 function updateTriggerAria() {
@@ -119,6 +124,20 @@ function openPanel() {
   activeDialogRefresh = () => rerenderPreservingFocus(bodyEl, () => renderBody(bodyEl));
 }
 
+const toMegabytes = (bytes) => `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+
+/** Shows how much of the local storage quota is in use; hidden if it cannot be read. */
+async function showStorageUsage(element, locale) {
+  try {
+    const quota = chrome.storage.local.QUOTA_BYTES ?? DEFAULT_QUOTA_BYTES;
+    const used = await chrome.storage.local.getBytesInUse(null);
+    const nearlyFull = used / quota > STORAGE_BUDGET_RATIO;
+    element.textContent = t(locale, "storageUsage", { used: toMegabytes(used), total: toMegabytes(quota) }) + (nearlyFull ? t(locale, "storageNearlyFull") : "");
+  } catch {
+    element.remove();
+  }
+}
+
 function renderBody(container) {
   container.replaceChildren();
   const locale = currentLocale;
@@ -128,13 +147,35 @@ function renderBody(container) {
   intro.textContent = t(locale, "panelIntro");
   container.append(intro);
 
+  const usage = document.createElement("p");
+  usage.className = "keepit-snap-usage";
+  container.append(usage);
+  void showStorageUsage(usage, locale);
+
   const takeBtn = document.createElement("button");
   takeBtn.type = "button";
   takeBtn.className = "btn btn--secondary btn--sm keepit-snap-take-btn";
   takeBtn.dataset.focusKey = "take-snapshot";
   takeBtn.textContent = t(locale, "takeSnapshotAction");
   takeBtn.addEventListener("click", () => onTakeSnapshot(takeBtn));
-  container.append(takeBtn);
+
+  const toolbar = document.createElement("div");
+  toolbar.className = "keepit-snap-toolbar";
+  toolbar.append(takeBtn);
+
+  if (currentSnapshots.length > 0) {
+    const deleteAllBtn = document.createElement("button");
+    deleteAllBtn.type = "button";
+    deleteAllBtn.className = "btn btn--secondary btn--sm btn--danger keepit-snap-delete-all-btn";
+    deleteAllBtn.dataset.focusKey = "delete-all-snapshots";
+    const deleteAllLabel = document.createElement("span");
+    deleteAllLabel.textContent = t(locale, "deleteAllAction");
+    deleteAllBtn.innerHTML = ICON_DELETE;
+    deleteAllBtn.append(deleteAllLabel);
+    deleteAllBtn.addEventListener("click", () => onDeleteAll(deleteAllBtn));
+    toolbar.append(deleteAllBtn);
+  }
+  container.append(toolbar);
 
   if (currentSnapshots.length === 0) {
     container.append(buildEmptyState(locale));
@@ -395,4 +436,28 @@ async function onDelete(snapshot) {
 
   await deleteSnapshot(snapshot.id);
   showToast(t(currentLocale, "deletedToast"), "success");
+}
+
+async function onDeleteAll(btn) {
+  const count = currentSnapshots.length;
+  if (count === 0) return;
+  const confirmed = await confirmDestructive({
+    titleId: `${TITLE_ID}-delete-all-confirm`,
+    titleText: t(currentLocale, "confirmDeleteAllTitle"),
+    message: t(currentLocale, "confirmDeleteAllDesc", { count }),
+    confirmLabel: t(currentLocale, "deleteAllAction"),
+    cancelLabel: t(currentLocale, "cancel"),
+    closeLabel: t(currentLocale, "close"),
+  });
+  if (!confirmed) return;
+
+  btn.disabled = true;
+  try {
+    await deleteAllSnapshots();
+    showToast(t(currentLocale, "deletedAllToast"), "success");
+  } catch (err) {
+    console.error("[Keepit snapshots] delete all failed", err);
+    showToast(t(currentLocale, "errorGeneric"), "error");
+    btn.disabled = false;
+  }
 }

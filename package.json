@@ -1,23 +1,27 @@
 {
   "name": "keepit",
-  "version": "1.16.0",
+  "version": "1.17.1",
   "private": true,
-  "description": "أدوات التطوير فقط (اختبارات + فحص أنواع) — الإضافة نفسها تعمل بلا أي خطوة بناء (ES modules + سكربتات كلاسيكية تُحمَّل مباشرة). لا تأثير لهذا الملف على ما يُشحَن للمستخدم إطلاقًا؛ راجع manifest.json.",
   "type": "module",
+  "description": "Keepit browser extension: source tree plus dev tooling (tests, type-check, lean build).",
   "scripts": {
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "test:coverage": "vitest run --coverage",
+    "check-integrity": "node scripts/check-integrity.js",
     "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
     "validate-manifest": "node scripts/validate-manifest.js",
-    "ci": "npm run typecheck && npm run validate-manifest && npm run test"
+    "ci": "npm run check-integrity && npm run typecheck && npm run validate-manifest && npm run test && npm run build && node scripts/validate-manifest.js dist/extension",
+    "build": "node scripts/build.js"
   },
   "devDependencies": {
-    "@types/chrome": "^0.2.5",
-    "@types/wicg-file-system-access": "^2023.10.7",
-    "@vitest/coverage-v8": "^4.1.10",
-    "jsdom": "^30.0.1",
-    "typescript": "^7.0.2",
-    "vitest": "^4.1.10"
+    "@types/chrome": "^0.1.0",
+    "@types/wicg-file-system-access": "^2023.10.5",
+    "@vitest/coverage-v8": "^3.2.4",
+    "esbuild": "^0.28.2",
+    "fflate": "^0.8.3",
+    "jsdom": "^26.1.0",
+    "postcss": "^8.5.29",
+    "typescript": "^5.9.2",
+    "vitest": "^3.2.4"
   }
 }

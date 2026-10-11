@@ -23,8 +23,7 @@ const STRINGS = {
     moveAction: "نقل",
     deleteSelectedAction: "حذف المحدد",
 
-    moveUpAriaLabel: 'نقل "{title}" لأعلى',
-    moveDownAriaLabel: 'نقل "{title}" لأسفل',
+    positionAriaLabel: 'رقم ترتيب "{title}"',
     dragHandleAriaLabel: 'اسحب لإعادة ترتيب "{title}"',
     itemCheckboxAriaLabel: 'تحديد "{title}"',
 
@@ -50,8 +49,7 @@ const STRINGS = {
     moveAction: "Move",
     deleteSelectedAction: "Delete selected",
 
-    moveUpAriaLabel: 'Move "{title}" up',
-    moveDownAriaLabel: 'Move "{title}" down',
+    positionAriaLabel: 'Order number of "{title}"',
     dragHandleAriaLabel: 'Drag to reorder "{title}"',
     itemCheckboxAriaLabel: 'Select "{title}"',
 

@@ -11,7 +11,7 @@
  * لا يُعدَّل أي من main.js/index.js (الحزمتان المضغوطتان الأصليتان)
  * — ملف جديد بالكامل، تُحدَّث الميزتان لاستيراده بدل نسختيهما المحليتين.
  */
-import { isSafeFaviconUrl } from "./safe-favicon.js";
+import { faviconSrc } from "./favicon-src.js";
 
 const ICON_LINK_FALLBACK =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 14.5 14.5 9.5M8 17l-1.5 1.5a3.5 3.5 0 0 1-5-5L3 12M16 7l1.5-1.5a3.5 3.5 0 0 1 5 5L21 12"/></svg>';
@@ -51,10 +51,11 @@ export function buildItemRow(item, classes = {}) {
 }
 
 function buildFavicon(item, faviconFallbackClass) {
-  if (isSafeFaviconUrl(item.faviconUrl)) {
+  const src = faviconSrc(item.url, item.faviconUrl);
+  if (src) {
     const img = document.createElement("img");
     img.className = "favicon";
-    img.src = item.faviconUrl;
+    img.src = src;
     img.alt = "";
     img.loading = "lazy";
     img.addEventListener(

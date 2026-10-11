@@ -35,6 +35,10 @@ self.KeepitTrashDiff = {
       ),
     );
 
+    /** @type {Array<
+     *   | { kind: "collection", collection: KeepitCollection }
+     *   | { kind: "item", item: KeepitItem, sourceCollection: {id: string, name: string, color: string} }
+     * >} */
     const deletions = [];
 
     for (const oldCol of oldCollections) {

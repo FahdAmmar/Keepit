@@ -39,7 +39,7 @@ export const PULL_ALARM_NAME = "keepit-local-sync/pull-alarm";
 // الفاصل الزمني بين كل فحص دوري (دقائق). لا يمكن أن يقل عن 1 في إضافة
 // مثبَّتة فعليًا (Chrome يفرض حدًّا أدنى)، وهو كافٍ لشعور "تلقائي" عمليًا
 // لأننا أيضًا نُشغّل فحصًا فوريًا عند بدء التشغيل وعند فتح أي واجهة.
-export const PULL_INTERVAL_MINUTES = 2;
+export const PULL_INTERVAL_MINUTES = 5;
 
 /**
  * وضع "السحب" (كيف تُدمَج بيانات الملف مع بيانات هذا المتصفح):

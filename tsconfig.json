@@ -26,7 +26,6 @@
     "trash/**/*.js",
     "snapshots/**/*.js",
     "bookmarks-bridge/**/*.js",
-    "search-enhance/**/*.js",
     "quick-add-preview/**/*.js",
     "item-manager/**/*.js",
     "shared/**/*.js",

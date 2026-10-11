@@ -2,34 +2,38 @@
 /**
  * background/service-worker.js
  * ---------------------------------------------------------------------------
- * نقطة الدخول الفعلية لـ service worker (مُشار إليها من manifest.json).
+ * Service worker entry point (classic script, loaded via importScripts).
  *
- * سبب وجود هذا الملف: لا نريد تعديل background/index.js (الحزمة الأصلية
- * المبنية/المضغوطة) يدويًا لإضافة أي ميزة جديدة، لتفادي أي خطر كسر منطق
- * موجود ومُختبَر. بدلاً من ذلك نُحمِّل الحزمة الأصلية كما هي عبر
- * importScripts، ثم نُحمِّل بعدها ملفات كل ميزة إضافية في نفس السياق
- * العام (global scope) لكن دون أي تعارض في الأسماء، لأن background/index.js
- * يُغلِّف كل شيء داخل IIFE ولا يُسرِّب أي متغير إلى النطاق العام.
+ * Load order matters only inside each feature (constants -> helpers ->
+ * controller). The core bundle loads first; every additive feature is
+ * isolated in its own try/catch so one broken feature can never stop the
+ * core save/context-menu/shortcut logic from running.
  *
- * الميزات الإضافية المُحمَّلة هنا، كل واحدة مستقلة تمامًا عن الأخرى (تستمع
- * جميعها لنفس chrome.storage.onChanged.addListener بمستمعين منفصلين، بلا
- * أي تعارض):
- *   - local-sync-sw: مزامنة ملف محلي بين متصفحات على نفس الجهاز.
- *   - trash-sw: سلة محذوفات — يسجّل كل حذف تصنيف أو موقع لإتاحة التراجع عنه.
- *   - snapshots-sw: نسخ احتياطية دورية كاملة للحالة (تحمي من التعديلات
- *     أيضًا، لا الحذف فقط).
- *
- * الترتيب مهم داخل كل مجموعة: يجب تحميل ثوابت الميزة قبل controller.js
- * الخاص بها لأنه يعتمد عليها.
+ * importScripts() is synchronous, so every chrome.* listener is still
+ * registered during the worker's first turn (an MV3 requirement).
+ * Paths are relative to THIS file, not to the extension root.
  */
-importScripts(
-  "index.js",
-  "action-popup-sw.js",
-  "local-sync-sw/constants.js",
-  "local-sync-sw/controller.js",
-  "trash-sw/constants.js",
-  "trash-sw/diff.js",
-  "trash-sw/controller.js",
-  "snapshots-sw/constants.js",
-  "snapshots-sw/controller.js",
-);
+
+/** @type {(...urls: string[]) => void} */
+const loadScripts = /** @type {any} */ (globalThis).importScripts;
+
+/**
+ * @param {string} label
+ * @param {string[]} urls
+ * @param {{ critical?: boolean }} [options]
+ */
+function loadFeature(label, urls, { critical = false } = {}) {
+  try {
+    loadScripts(...urls);
+  } catch (error) {
+    console.error(`[Keepit] Failed to load "${label}":`, error);
+    // A broken core must fail loudly; optional features degrade silently.
+    if (critical) throw error;
+  }
+}
+
+loadFeature("toolbar popup guard", ["./action-popup-sw.js"]);
+loadFeature("core", ["./index.js"], { critical: true });
+loadFeature("local sync", ["./local-sync-sw/constants.js", "./local-sync-sw/controller.js"]);
+loadFeature("trash", ["./trash-sw/constants.js", "./trash-sw/diff.js", "./trash-sw/controller.js"]);
+loadFeature("snapshots", ["./snapshots-sw/constants.js", "./snapshots-sw/controller.js"]);

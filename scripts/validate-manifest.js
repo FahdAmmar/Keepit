@@ -16,7 +16,8 @@ import { readFileSync, existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+// Optional first argument lets CI validate the built package (dist/extension).
+const ROOT = process.argv[2] ? resolve(process.argv[2]) : resolve(dirname(fileURLToPath(import.meta.url)), "..");
 /** @type {string[]} */
 const errors = [];
 /** @type {string[]} */
@@ -65,6 +66,21 @@ function checkHtmlReferences(htmlRelPath) {
   }
 }
 
+/**
+ * كل مسار نسبي بين علامتي اقتباس ينتهي بـ .js داخل ملف الـ service worker هو
+ * سكربت يُحمَّل عبر importScripts (مسارات نسبية لمجلد الملف نفسه، لا لجذر
+ * الإضافة). مسار خاطئ هنا لا يظهر إلا وقت التشغيل، فنفحصه مسبقًا.
+ * @param {string} swRelPath
+ */
+function checkServiceWorkerScripts(swRelPath) {
+  const source = readFileSync(join(ROOT, swRelPath), "utf-8");
+  const swDir = dirname(swRelPath);
+  const scripts = [...source.matchAll(/["'](\.{1,2}\/[^"']+\.js)["']/g)].map((m) => m[1]);
+  for (const script of scripts) {
+    checkFileExists(join(swDir, script), `${swRelPath} → importScripts → ${script}`);
+  }
+}
+
 // ---------------------------------------------------------------------------
 
 const manifest = readJson("manifest.json");
@@ -81,7 +97,8 @@ if (manifest) {
     errors.push(`صيغة version غير صالحة لمتجر Chrome: "${manifest.version}" (يجب أرقام مفصولة بنقاط فقط)`);
   }
 
-  const pkg = readJson("package.json");
+  // A built package has no package.json by design; only the source tree is cross-checked.
+  const pkg = existsSync(join(ROOT, "package.json")) ? readJson("package.json") : null;
   if (pkg && manifest.version && pkg.version !== manifest.version) {
     errors.push(
       `عدم تطابق الإصدار: manifest.json="${manifest.version}" لكن package.json="${pkg.version}" — حدّث كلاهما معًا دائمًا`,
@@ -112,7 +129,15 @@ if (manifest) {
   }
 
   if (manifest.background?.service_worker) {
-    checkFileExists(manifest.background.service_worker, "manifest.json → background.service_worker");
+    const swPath = manifest.background.service_worker;
+    if (checkFileExists(swPath, "manifest.json → background.service_worker")) {
+      checkServiceWorkerScripts(swPath);
+    }
+  }
+
+  // background/index.js listens for exactly this command name.
+  if (!manifest.commands?.["save-current-tab"]) {
+    errors.push('manifest.json → commands: الأمر "save-current-tab" مفقود (الشيفرة الخلفية تستمع له)');
   }
 
   if (Array.isArray(manifest.host_permissions) && manifest.host_permissions.length > 0) {

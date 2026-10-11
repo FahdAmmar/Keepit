@@ -75,12 +75,6 @@ function attachIfPresent() {
   const input = wrapper.querySelector('input[type="search"]');
   if (!(input instanceof HTMLInputElement) || input === currentInputEl) return; // لا شيء جديد
 
-  // الغلاف (.popup__search) قد يبقى نفس عقدة DOM بينما يُعاد إنشاء الحقل
-  // بداخله فقط (راجع تعليق الملف أعلاه) — لا نفترض أن اللوحة السابقة
-  // اختفت من DOM تلقائيًا مع الحقل القديم؛ إزالتها صراحةً هنا تمنع تراكم
-  // لوحات يتيمة (كل واحدة أُلحقت عبر wrapper.after) عبر إعادات بناء متتالية.
-  currentPanelEl?.remove();
-
   const panelEl = document.createElement("div");
   panelEl.className = PANEL_CLASS;
   panelEl.id = panelEl.id || `keepit-search-enhance-${Math.random().toString(36).slice(2, 9)}`;

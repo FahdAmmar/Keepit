@@ -24,9 +24,20 @@
   let debounceTimer = null;
   /** @type {KeepitState | null} */
   let pendingState = null;
+  /** آخر لقطة تلقائية معروفة (ms)؛ null = غير معروفة. تتجنب قراءة مخزن اللقطات
+   *  كاملًا مع كل دفعة تعديلات داخل فترة الحد الأدنى بين اللقطات. */
+  /** @type {number | null} */
+  let lastAutoTakenAt = null;
 
   chrome.storage.onChanged.addListener((changes, areaName) => {
     if (areaName !== "local") return;
+
+    // نُبقي التخزين المؤقت صادقًا عند أي تغيير (حذف يدوي، استعادة، لقطة جديدة).
+    if (C.SNAPSHOTS_KEY in changes) {
+      const { newValue } = /** @type {{ newValue?: { snapshots?: KeepitSnapshotRecord[] } }} */ (changes[C.SNAPSHOTS_KEY]);
+      lastAutoTakenAt = latestAutoTakenAt(newValue?.snapshots);
+    }
+
     if (!(C.KEEPIT_STATE_KEY in changes)) return;
 
     pendingState = /** @type {KeepitState | null} */ (changes[C.KEEPIT_STATE_KEY].newValue ?? null);
@@ -45,6 +56,7 @@
     try {
       const collections = Array.isArray(state?.collections) ? state.collections : [];
       if (collections.length === 0) return; // لا شيء ذو معنى لأخذ نسخة منه بعد
+      if (lastAutoTakenAt !== null && Date.now() - lastAutoTakenAt < C.MIN_AUTO_INTERVAL_MS) return;
 
       const data = /** @type {{[k: string]: {snapshots?: KeepitSnapshotRecord[]} | undefined}} */ (
         await chrome.storage.local.get(C.SNAPSHOTS_KEY)
@@ -52,16 +64,49 @@
       const snapshots = data[C.SNAPSHOTS_KEY]?.snapshots ?? [];
 
       const lastAuto = snapshots.filter((s) => s.trigger === "auto").sort((a, b) => b.takenAt - a.takenAt)[0];
+      lastAutoTakenAt = lastAuto?.takenAt ?? null;
 
       if (lastAuto && Date.now() - lastAuto.takenAt < C.MIN_AUTO_INTERVAL_MS) return;
       if (lastAuto && collectionsEqual(lastAuto.collections, collections)) return;
 
       const snapshot = buildSnapshot(collections, "auto");
       const next = pruneSnapshots([snapshot, ...snapshots], C);
+      if (await exceedsStorageBudget(snapshots, next)) {
+        console.warn("[Keepit snapshots] automatic snapshot skipped: local storage is nearly full");
+        lastAutoTakenAt = Date.now(); // retry after the normal interval, not on every edit
+        return;
+      }
       await chrome.storage.local.set({ [C.SNAPSHOTS_KEY]: { snapshots: next } });
     } catch (err) {
       console.error("[Keepit snapshots] failed to take automatic snapshot", err);
     }
+  }
+
+  /** @param {unknown} value @returns {number} */
+  function byteSize(value) {
+    return new TextEncoder().encode(JSON.stringify(value)).length;
+  }
+
+  /**
+   * Automatic copies must never crowd out the user's real data.
+   * @param {KeepitSnapshotRecord[]} current
+   * @param {KeepitSnapshotRecord[]} next
+   */
+  async function exceedsStorageBudget(current, next) {
+    const quota = chrome.storage.local.QUOTA_BYTES ?? C.DEFAULT_QUOTA_BYTES;
+    const used = await chrome.storage.local.getBytesInUse(null);
+    const projected = used - byteSize({ snapshots: current }) + byteSize({ snapshots: next });
+    return projected > quota * C.STORAGE_BUDGET_RATIO;
+  }
+
+  /** @param {KeepitSnapshotRecord[] | undefined} snapshots @returns {number | null} */
+  function latestAutoTakenAt(snapshots) {
+    if (!Array.isArray(snapshots)) return null;
+    let latest = null;
+    for (const snap of snapshots) {
+      if (snap?.trigger === "auto" && (latest === null || snap.takenAt > latest)) latest = snap.takenAt;
+    }
+    return latest;
   }
 
   /**

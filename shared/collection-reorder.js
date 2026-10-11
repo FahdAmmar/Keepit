@@ -1,19 +1,28 @@
 /**
  * shared/collection-reorder.js
  * ---------------------------------------------------------------------------
- * يضيف ترتيبًا يدويًا للمجموعات فوق واجهتي popup وoptions دون تعديل الحزم
- * الأصلية المجمعة. يعتمد على Pointer Events بدلاً من واجهة HTML Drag and
- * Drop لأنّها تعمل بالماوس واللمس والقلم في محركات المتصفحات الحديثة. زر
- * المقبض يدعم لوحة المفاتيح بالكامل كبديل عند عدم وجود مؤشّر دقيق.
+ * ترتيب يدوي للمجموعات فوق واجهتي popup وoptions دون تعديل الحزم الأصلية
+ * المجمعة. ثلاث طرق تعمل معًا وتحفظ عبر المسار نفسه (saveCollectionOrder):
+ *   1) حقل رقم بجانب كل مجموعة: اكتب الموضع المطلوب (1 = الأول).
+ *   2) سحب المقبض بالماوس/اللمس/القلم (Pointer Events).
+ *   3) لوحة المفاتيح على المقبض (Space/Enter ثم الأسهم).
  *
- * زرا نقل صريحان (▲/▼) بجانب كل مجموعة بديل أسهل وأكثر اكتشافًا من السحب —
- * خلافًا لمقبض السحب (المُعطَّل عمدًا خارج نمط العرض «يدوي»)، يعملان دائمًا
- * ويبدّلان نمط العرض إلى «يدوي» تلقائيًا عند أول استخدام إن لزم.
+ * ملاحظات تصميم مهمة (أسباب أعطال سابقة):
+ *  - نستمع لأحداث المؤشر على document لا على المقبض ولا نستخدم pointer
+ *    capture: نقل الصف في DOM أثناء السحب يُسقط الالتقاط فيُطلَق
+ *    lostpointercapture فكان السحب يُلغى ويتراجع عند أول حركة.
+ *  - أثناء أي ترتيب تُعلَّم القائمة بـ data-keepit-reordering فتتوقف
+ *    collection-view-ui وsynchronizeList عن إعادة الصفوف لترتيب التخزين.
+ *  - السحب والحقل الرقمي يعملان في كل أنماط الفرز: عند الحفظ يُبدَّل النمط إلى
+ *    «يدوي» ويُعتمد الترتيب المعروض حاليًا مرجعًا جديدًا.
  */
 import { KEEPIT_STATE_KEY, saveCollectionOrder } from "./collection-order-store.js";
+import { touchesSelector } from "./mutation-filter.js";
 import {
   COLLECTION_VIEW_KEY,
   COLLECTION_SORT_MODES,
+  REORDER_END_EVENT,
+  isListReordering,
   normalizeCollectionView,
   setCollectionSortMode,
 } from "./collection-view.js";
@@ -21,10 +30,10 @@ import {
 const LIST_SELECTOR = ".collection-list, .options__collections";
 const ROW_SELECTOR = ":scope > .collection-row";
 const HANDLE_CLASS = "keepit-collection-drag-handle";
-const MOVE_BUTTONS_CLASS = "keepit-collection-move-buttons";
+const POSITION_INPUT_CLASS = "keepit-collection-position";
 const DRAG_THRESHOLD_PX = 6;
 
-/** @type {{ pointerId: number, handle: HTMLButtonElement, row: HTMLElement, list: HTMLElement, startX: number, startY: number, previousRows: HTMLElement[], target: HTMLElement | null, moved: boolean } | null} */
+/** @type {{ pointerId: number, row: HTMLElement, list: HTMLElement, startX: number, startY: number, previousRows: HTMLElement[], target: HTMLElement | null, moved: boolean } | null} */
 let activeDrag = null;
 /** @type {{ row: HTMLElement, list: HTMLElement, previousRows: HTMLElement[] } | null} */
 let keyboardDrag = null;
@@ -39,8 +48,7 @@ function isArabic() {
 function text(key, name = "") {
   const ar = {
     handle: `اسحب لترتيب مجموعة ${name}`,
-    moveUp: `نقل مجموعة ${name} لأعلى`,
-    moveDown: `نقل مجموعة ${name} لأسفل`,
+    position: `رقم ترتيب مجموعة ${name}`,
     start: `بدأ ترتيب مجموعة ${name}. استخدم السهمين للأعلى والأسفل، ثم مسافة أو Enter للحفظ، أو Escape للإلغاء.`,
     moved: `نُقلت مجموعة ${name}.`,
     saved: "تم حفظ ترتيب المجموعات.",
@@ -50,8 +58,7 @@ function text(key, name = "") {
   };
   const en = {
     handle: `Drag to reorder ${name}`,
-    moveUp: `Move ${name} up`,
-    moveDown: `Move ${name} down`,
+    position: `Order number of ${name}`,
     start: `Started reordering ${name}. Use the up and down arrows, then Space or Enter to save, or Escape to cancel.`,
     moved: `Moved ${name}.`,
     saved: "Collection order saved.",
@@ -128,6 +135,31 @@ function setHandleState(row, grabbed) {
   row.classList.toggle("keepit-collection-row--keyboard-dragging", grabbed);
 }
 
+// ---------------------------------------------------------------------------
+// حالة «قيد الترتيب» + الحفظ
+// ---------------------------------------------------------------------------
+
+/** @param {HTMLElement} list */
+function beginReordering(list) {
+  list.dataset.keepitReordering = "true";
+}
+
+/** @param {HTMLElement} list */
+function endReordering(list) {
+  delete list.dataset.keepitReordering;
+  updatePositionInputs(list);
+  document.dispatchEvent(new CustomEvent(REORDER_END_EVENT));
+  scheduleRefresh();
+}
+
+async function ensureManualSortMode() {
+  const raw = /** @type {Record<string, any>} */ (await chrome.storage.local.get(COLLECTION_VIEW_KEY));
+  const view = normalizeCollectionView(raw[COLLECTION_VIEW_KEY]);
+  if (view.sortMode !== COLLECTION_SORT_MODES.MANUAL) {
+    await setCollectionSortMode(COLLECTION_SORT_MODES.MANUAL);
+  }
+}
+
 async function saveListOrder(list, previousRows) {
   const ids = getRowIds(list);
   if (ids.length !== getRows(list).length) {
@@ -147,24 +179,59 @@ async function saveListOrder(list, previousRows) {
   }
 }
 
+/**
+ * يحفظ الترتيب المعروض حاليًا مرجعًا جديدًا (ويبدّل النمط إلى «يدوي» إن لزم).
+ * القائمة تبقى محمية من إعادة الترتيب الخارجية حتى ينتهي الحفظ كاملًا.
+ * @param {HTMLElement} list @param {HTMLElement[]} previousRows
+ */
+async function commitListOrder(list, previousRows) {
+  beginReordering(list);
+  try {
+    await ensureManualSortMode();
+    return await saveListOrder(list, previousRows);
+  } catch (error) {
+    console.error("[Keepit collection order] commit failed", error);
+    restoreRows(list, previousRows);
+    announce(text("failed"));
+    return false;
+  } finally {
+    endReordering(list);
+  }
+}
+
+function cancelListOrder(list, previousRows) {
+  restoreRows(list, previousRows);
+  endReordering(list);
+}
+
+// ---------------------------------------------------------------------------
+// السحب بالمؤشر
+// ---------------------------------------------------------------------------
+
+function stopListeningToPointer() {
+  document.removeEventListener("pointermove", updatePointerDrag);
+  document.removeEventListener("pointerup", finishPointerDrag);
+  document.removeEventListener("pointercancel", cancelPointerDrag);
+}
+
 /** @param {PointerEvent} event @param {boolean} [cancelled] */
 function finishPointerDrag(event, cancelled = false) {
   const drag = activeDrag;
   if (!drag || event.pointerId !== drag.pointerId) return;
   activeDrag = null;
+  stopListeningToPointer();
   drag.row.classList.remove("keepit-collection-row--dragging");
   drag.list.classList.remove("keepit-collection-list--dragging");
   drag.target?.classList.remove("keepit-collection-row--drop-target");
-  try {
-    if (drag.handle.hasPointerCapture(event.pointerId)) drag.handle.releasePointerCapture(event.pointerId);
-  } catch {
-    // لا يحتاج فقدان/تحرير المؤشر المتزامن إلى معالجة إضافية.
-  }
-  if (cancelled || !drag.moved) {
-    if (cancelled) restoreRows(drag.list, drag.previousRows);
-    return;
-  }
-  void saveListOrder(drag.list, drag.previousRows);
+
+  if (!drag.moved) return;
+  if (cancelled) cancelListOrder(drag.list, drag.previousRows);
+  else void commitListOrder(drag.list, drag.previousRows);
+}
+
+/** @param {PointerEvent} event */
+function cancelPointerDrag(event) {
+  finishPointerDrag(event, true);
 }
 
 /** @param {PointerEvent} event */
@@ -172,14 +239,14 @@ function updatePointerDrag(event) {
   const drag = activeDrag;
   if (!drag || event.pointerId !== drag.pointerId) return;
   const distance = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY);
-  if (distance < DRAG_THRESHOLD_PX) return;
+  if (!drag.moved && distance < DRAG_THRESHOLD_PX) return;
   event.preventDefault();
 
-  const rows = getRows(drag.list);
-  const candidates = rows.filter((row) => row !== drag.row);
-  const horizontal = getComputedStyle(drag.list).flexDirection.startsWith("row");
-  const rtlHorizontal = horizontal && getComputedStyle(drag.list).direction === "rtl";
+  const style = getComputedStyle(drag.list);
+  const horizontal = style.display.includes("flex") && style.flexDirection.startsWith("row");
+  const rtlHorizontal = horizontal && style.direction === "rtl";
   const pointerPosition = horizontal ? event.clientX : event.clientY;
+  const candidates = getRows(drag.list).filter((row) => row !== drag.row);
   let target = candidates[candidates.length - 1] ?? null;
   let insertBefore = false;
   for (const candidate of candidates) {
@@ -194,17 +261,21 @@ function updatePointerDrag(event) {
   }
   if (!target) return;
 
-  drag.target?.classList.remove("keepit-collection-row--drop-target");
-  drag.target = target;
-  target.classList.add("keepit-collection-row--drop-target");
-  if (insertBefore) drag.list.insertBefore(drag.row, target);
-  else drag.list.insertBefore(drag.row, target.nextSibling);
+  if (!drag.moved) beginReordering(drag.list);
   drag.moved = true;
+  if (drag.target !== target) {
+    drag.target?.classList.remove("keepit-collection-row--drop-target");
+    drag.target = target;
+    target.classList.add("keepit-collection-row--drop-target");
+  }
+  const anchor = insertBefore ? target : target.nextSibling;
+  if (drag.row.nextSibling !== anchor && drag.row !== anchor) drag.list.insertBefore(drag.row, anchor);
+  updatePositionInputs(drag.list);
 }
 
 /** @param {PointerEvent} event */
 function beginPointerDrag(event) {
-  if (event.button !== 0 || keyboardDrag) return;
+  if (event.button !== 0 || keyboardDrag || activeDrag) return;
   const handle = /** @type {HTMLButtonElement} */ (event.currentTarget);
   const row = /** @type {HTMLElement | null} */ (handle.closest(".collection-row"));
   const list = /** @type {HTMLElement | null} */ (row?.parentElement);
@@ -213,7 +284,6 @@ function beginPointerDrag(event) {
   event.preventDefault();
   activeDrag = {
     pointerId: event.pointerId,
-    handle,
     row,
     list,
     startX: event.clientX,
@@ -224,22 +294,24 @@ function beginPointerDrag(event) {
   };
   row.classList.add("keepit-collection-row--dragging");
   list.classList.add("keepit-collection-list--dragging");
-  try {
-    handle.setPointerCapture(event.pointerId);
-  } catch {
-    // بعض البيئات لا تمنح pointer capture للأحداث الاصطناعية؛ السحب يبقى
-    // صالحًا لأن المستمعات موجودة أيضًا على المقبض نفسه.
-  }
+  document.addEventListener("pointermove", updatePointerDrag);
+  document.addEventListener("pointerup", finishPointerDrag);
+  document.addEventListener("pointercancel", cancelPointerDrag);
 }
+
+// ---------------------------------------------------------------------------
+// لوحة المفاتيح على المقبض
+// ---------------------------------------------------------------------------
 
 function endKeyboardDrag(commit) {
   const drag = keyboardDrag;
   if (!drag) return;
   keyboardDrag = null;
   setHandleState(drag.row, false);
-  if (commit) void saveListOrder(drag.list, drag.previousRows);
-  else {
-    restoreRows(drag.list, drag.previousRows);
+  if (commit) {
+    void commitListOrder(drag.list, drag.previousRows);
+  } else {
+    cancelListOrder(drag.list, drag.previousRows);
     announce(text("cancelled"));
   }
 }
@@ -253,9 +325,10 @@ function handleKeyboard(event) {
   const isToggleKey = event.key === " " || event.key === "Enter";
 
   if (!keyboardDrag) {
-    if (!isToggleKey || getRows(list).length < 2) return;
+    if (!isToggleKey || activeDrag || getRows(list).length < 2) return;
     event.preventDefault();
     keyboardDrag = { row, list, previousRows: getRows(list) };
+    beginReordering(list);
     setHandleState(row, true);
     announce(text("start", getRowName(row)));
     return;
@@ -275,8 +348,9 @@ function handleKeyboard(event) {
 
   const rows = getRows(list);
   const index = rows.indexOf(row);
-  const horizontal = getComputedStyle(list).flexDirection.startsWith("row");
-  const rtlHorizontal = horizontal && getComputedStyle(list).direction === "rtl";
+  const style = getComputedStyle(list);
+  const horizontal = style.display.includes("flex") && style.flexDirection.startsWith("row");
+  const rtlHorizontal = horizontal && style.direction === "rtl";
   let destination = index;
   if (event.key === "ArrowUp" || (!horizontal && event.key === "ArrowLeft")) destination = index - 1;
   if (event.key === "ArrowDown" || (!horizontal && event.key === "ArrowRight")) destination = index + 1;
@@ -286,7 +360,10 @@ function handleKeyboard(event) {
   if (event.key === "End") destination = rows.length - 1;
   if (destination === index) return;
   event.preventDefault();
-  if (moveRow(row, destination)) announce(text("moved", getRowName(row)));
+  if (moveRow(row, destination)) {
+    updatePositionInputs(list);
+    announce(text("moved", getRowName(row)));
+  }
 }
 
 function createHandle(row) {
@@ -309,91 +386,101 @@ function createHandle(row) {
   }
   handle.append(svg);
   handle.addEventListener("pointerdown", beginPointerDrag);
-  handle.addEventListener("pointermove", updatePointerDrag);
-  handle.addEventListener("pointerup", finishPointerDrag);
-  handle.addEventListener("pointercancel", (event) => finishPointerDrag(event, true));
-  handle.addEventListener("lostpointercapture", (event) => finishPointerDrag(event, true));
   handle.addEventListener("keydown", handleKeyboard);
   handle.addEventListener("click", (event) => event.stopPropagation());
   row.prepend(handle);
 }
 
+// ---------------------------------------------------------------------------
+// حقل رقم الترتيب
+// ---------------------------------------------------------------------------
+
 /**
- * بديل أسهل من السحب: نقرة واحدة لأعلى/لأسفل بلا حاجة لتبديل نمط العرض
- * إلى «يدوي» يدويًا أولًا (خلافًا لمقبض السحب، المُعطَّل عمدًا خارج ذلك
- * النمط). الترتيب المعروض حاليًا — أيًا كان نمط الفرز الفعلي — يصبح
- * المرجع الجديد فور النقر، فلا يقفز الصف لموضع غير متوقَّع في اللحظة
- * التالية بحساب الخوارزمية القديم (الأبجدي/الأحدث/المثبَّتة أولًا...).
- * @param {HTMLElement} row @param {1 | -1} direction
+ * يعرض موضع المجموعة الحالي (1 = الأول) ويُدخل موضعًا جديدًا: عند الإدخال
+ * (Enter أو مغادرة الحقل) تنتقل المجموعة إلى ذلك الموضع وتتزحزح الباقيات.
+ * قيمة خارج المدى تُقصّ إلى أقرب حد؛ وقيمة غير صالحة تُلغى وتعود للرقم الحالي.
+ * @param {HTMLElement} row @param {HTMLInputElement} input
  */
-async function moveByButton(row, direction) {
+async function moveRowToTypedPosition(row, input) {
   const list = row.parentElement;
   if (!list) return;
   const previousRows = getRows(list);
-  const index = previousRows.indexOf(row);
-  if (index < 0) return;
-  if (!moveRow(row, index + direction)) return; // عند الحدود: لا شيء يتغيّر، لا داعٍ لأي كتابة
+  const currentIndex = previousRows.indexOf(row);
+  const typed = Number(input.value);
+  const refocus = input.dataset.refocus === "true";
+  delete input.dataset.refocus;
 
-  const raw = /** @type {Record<string, any>} */ (await chrome.storage.local.get(COLLECTION_VIEW_KEY));
-  const view = normalizeCollectionView(raw[COLLECTION_VIEW_KEY]);
-  if (view.sortMode !== COLLECTION_SORT_MODES.MANUAL) {
-    await setCollectionSortMode(COLLECTION_SORT_MODES.MANUAL);
+  if (currentIndex < 0 || input.value.trim() === "" || !Number.isInteger(typed)) {
+    input.value = String(currentIndex + 1);
+    return;
   }
-
-  await saveListOrder(list, previousRows);
-  updateMoveButtonsState(list);
-}
-
-/** @param {1 | -1} direction @param {HTMLElement} row */
-function createMoveButton(direction, row) {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = `${MOVE_BUTTONS_CLASS}__btn`;
-  const label = direction === -1 ? text("moveUp", getRowName(row)) : text("moveDown", getRowName(row));
-  button.setAttribute("aria-label", label);
-  button.title = label;
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 12 8");
-  svg.setAttribute("aria-hidden", "true");
-  svg.setAttribute("focusable", "false");
-  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  path.setAttribute("d", direction === -1 ? "M6 0 11 7H1Z" : "M6 8 1 1H11Z");
-  svg.append(path);
-  button.append(svg);
-  button.addEventListener("click", (event) => {
-    event.stopPropagation();
-    void moveByButton(row, direction).catch((error) => console.error("[Keepit collection order] move failed", error));
-  });
-  return button;
+  const destination = Math.max(1, Math.min(typed, previousRows.length)) - 1;
+  if (!moveRow(row, destination)) {
+    input.value = String(currentIndex + 1);
+    return;
+  }
+  announce(text("moved", getRowName(row)));
+  updatePositionInputs(list, true);
+  await commitListOrder(list, previousRows);
+  if (refocus && input.isConnected) input.focus();
 }
 
 /** @param {HTMLElement} row */
-function createMoveButtons(row) {
-  const group = document.createElement("span");
-  group.className = MOVE_BUTTONS_CLASS;
-  group.append(createMoveButton(-1, row), createMoveButton(1, row));
-  return group;
+function createPositionInput(row) {
+  const input = document.createElement("input");
+  input.type = "number";
+  input.className = POSITION_INPUT_CLASS;
+  input.min = "1";
+  input.step = "1";
+  input.inputMode = "numeric";
+  input.setAttribute("aria-label", text("position", getRowName(row)));
+  input.title = text("position", getRowName(row));
+  input.addEventListener("click", (event) => event.stopPropagation());
+  input.addEventListener("keydown", (event) => {
+    event.stopPropagation();
+    if (event.key === "Enter") input.dataset.refocus = "true";
+    if (event.key === "Escape") {
+      const list = row.parentElement;
+      if (list) input.value = String(getRows(list).indexOf(row) + 1);
+      input.blur();
+    }
+  });
+  input.addEventListener("change", () => {
+    void moveRowToTypedPosition(row, input).catch((error) =>
+      console.error("[Keepit collection order] move failed", error),
+    );
+  });
+  return input;
 }
 
-/** يُحدِّث تعطيل الزرين عند طرفي القائمة بحسب الترتيب المعروض فعليًا الآن. @param {Element} list */
-function updateMoveButtonsState(list) {
+/**
+ * يزامن كل الحقول مع الترتيب المعروض فعليًا الآن. الحقل الذي يكتب فيه المستخدم
+ * لا يُلمَس (إلا بطلب صريح بعد نقله) كي لا نقاطع الكتابة.
+ * @param {Element} list @param {boolean} [includeFocused]
+ */
+function updatePositionInputs(list, includeFocused = false) {
   const rows = getRows(list);
   rows.forEach((row, index) => {
-    const [up, down] = row.querySelector(`.${MOVE_BUTTONS_CLASS}`)?.children ?? [];
-    if (up instanceof HTMLButtonElement) up.disabled = index === 0;
-    if (down instanceof HTMLButtonElement) down.disabled = index === rows.length - 1;
+    const input = row.querySelector(`.${POSITION_INPUT_CLASS}`);
+    if (!(input instanceof HTMLInputElement)) return;
+    input.max = String(rows.length);
+    if (includeFocused || document.activeElement !== input) input.value = String(index + 1);
   });
 }
 
+// ---------------------------------------------------------------------------
+// التركيب على القوائم
+// ---------------------------------------------------------------------------
+
 async function synchronizeList(list) {
-  if (!list.isConnected) return;
+  if (!list.isConnected || isListReordering(list)) return;
   const rows = getRows(list);
   if (rows.length === 0) return;
 
   const raw = /** @type {Record<string, {collections?: Array<any>} | undefined>} */ (
     await chrome.storage.local.get([KEEPIT_STATE_KEY, COLLECTION_VIEW_KEY])
   );
-  if (!list.isConnected) return;
+  if (!list.isConnected || isListReordering(list)) return;
   const collections = Array.isArray(raw[KEEPIT_STATE_KEY]?.collections) ? raw[KEEPIT_STATE_KEY].collections : [];
   const unusedCollections = collections.slice();
 
@@ -404,16 +491,13 @@ async function synchronizeList(list) {
     const [collection] = unusedCollections.splice(index, 1);
     row.dataset.keepitCollectionId = collection.id;
     if (!row.querySelector(`.${HANDLE_CLASS}`)) createHandle(row);
-    if (!row.querySelector(`.${MOVE_BUTTONS_CLASS}`)) row.querySelector(`.${HANDLE_CLASS}`)?.after(createMoveButtons(row));
+    if (!row.querySelector(`.${POSITION_INPUT_CLASS}`)) row.querySelector(`.${HANDLE_CLASS}`)?.after(createPositionInput(row));
   }
-  updateMoveButtonsState(list); // بصرف النظر عن نمط الفرز — أزرار النقل تعمل في كل الأنماط
+  updatePositionInputs(list);
 
-  // شاشة عرض المجموعات (collection-view-ui.js) تتولى ترتيب الصفوف بنفسها
-  // كلما اختار المستخدم نمط فرز غير يدوي. فرض ترتيبنا الخام هنا أيضًا في
-  // تلك الحالة يعني أن كل وحدة تُعيد ترتيب الصفوف فتُبطل ترتيب الأخرى، وكل
-  // مرة تُشغِّل MutationObserver الخاص بالوحدة الأخرى من جديد — حلقة لا
-  // نهائية من إعادة الترتيب تظهر للمستخدم كوميض مستمر في قائمة المجموعات.
-  // الحل: لا نفرض الترتيب اليدوي إلا عندما يكون هو النمط الفعلي المختار.
+  // collection-view-ui.js يرتّب الصفوف بنفسه عند أي نمط فرز غير يدوي؛ فرض
+  // ترتيبنا هنا أيضًا يجعل الوحدتين تتنازعان (وميض مستمر). لذا لا نفرض ترتيب
+  // المصفوفة إلا عندما يكون «يدوي» هو النمط الفعلي.
   const view = normalizeCollectionView(raw[COLLECTION_VIEW_KEY]);
   if (view.sortMode !== COLLECTION_SORT_MODES.MANUAL) return;
 
@@ -426,7 +510,7 @@ async function synchronizeList(list) {
   );
   if (sortedRows.some((row, index) => row !== sortableRows[index])) {
     list.append(...sortedRows);
-    updateMoveButtonsState(list); // الترتيب تغيّر فعليًا الآن، أعد حساب حالتي التعطيل
+    updatePositionInputs(list);
   }
 }
 
@@ -446,7 +530,9 @@ function scheduleRefresh() {
 function mount() {
   ensureLiveRegion();
   scheduleRefresh();
-  new MutationObserver(scheduleRefresh).observe(document.body, { childList: true, subtree: true });
+  new MutationObserver((mutations) => {
+    if (touchesSelector(mutations, LIST_SELECTOR)) scheduleRefresh();
+  }).observe(document.body, { childList: true, subtree: true });
   chrome.storage.onChanged.addListener((changes, areaName) => {
     if (areaName === "local" && (changes[KEEPIT_STATE_KEY] || changes[COLLECTION_VIEW_KEY])) scheduleRefresh();
   });

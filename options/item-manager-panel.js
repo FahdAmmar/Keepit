@@ -16,15 +16,17 @@
  * مباشرة وتعرض قائمتها المُتحكَّم بها بالكامل، تمامًا كما تفعل سلة
  * المحذوفات والنسخ الاحتياطية.
  *
- * ## سحب-وإفلات + أزرار لأعلى/أسفل معًا، لا سحب-وإفلات وحده
+ * ## سحب-وإفلات + حقل رقم الترتيب معًا، لا سحب-وإفلات وحده
  * HTML5 drag-and-drop غير قابل للتشغيل بلوحة المفاتيح بطبيعته (لا يوجد
  * معيار وصول قياسي لتفعيله عبر لوحة مفاتيح فقط بلا مكوّن ARIA grid معقّد
  * غير متناسب هنا). أزرار "لأعلى/لأسفل" توفّر مسارًا كامل الإتاحة موازيًا،
  * لا بديلاً تجميليًا — نفس مبدأ باقي هذه الجلسة (WCAG 2.4.3 وما تلاه).
  */
 import { waitForElement, openAccessibleDialog, showToast, rerenderPreservingFocus, keepAttached } from "../local-sync/dom-utils.js";
-import { isSafeFaviconUrl } from "../shared/safe-favicon.js";
+import { insertInOrder } from "../shared/toolbar-order.js";
+import { faviconSrc } from "../shared/favicon-src.js";
 import { readCollections, reorderItems, deleteItems, moveItems } from "../item-manager/store.js";
+import { moveToPosition, reorderByDrag } from "../item-manager/order.js";
 import { t, resolveLocale } from "../item-manager/i18n.js";
 import { KEEPIT_STATE_KEY, KEEPIT_LOCALE_KEY } from "../item-manager/constants.js";
 
@@ -32,10 +34,6 @@ const ICON_LIST =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>';
 const ICON_GRIP =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.4"/><circle cx="15" cy="6" r="1.4"/><circle cx="9" cy="12" r="1.4"/><circle cx="15" cy="12" r="1.4"/><circle cx="9" cy="18" r="1.4"/><circle cx="15" cy="18" r="1.4"/></svg>';
-const ICON_UP =
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
-const ICON_DOWN =
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12l7 7 7-7"/></svg>';
 const ICON_LINK_FALLBACK =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 14.5 14.5 9.5M8 17l-1.5 1.5a3.5 3.5 0 0 1-5-5L3 12M16 7l1.5-1.5a3.5 3.5 0 0 1 5 5L21 12"/></svg>';
 
@@ -86,8 +84,9 @@ function mountTriggerButton(container) {
   triggerBtnEl.innerHTML = ICON_LIST;
   triggerBtnEl.addEventListener("click", openPanel);
   updateTriggerAria();
-  container.append(triggerBtnEl);
-  keepAttached(".options__topbar-actions", triggerBtnEl);
+  triggerBtnEl.dataset.keepitOrder = "40"; // fixed slot: matches the script order in options/index.html
+  insertInOrder(container, triggerBtnEl);
+  keepAttached(".options__topbar-actions", triggerBtnEl, insertInOrder);
 }
 
 function updateTriggerAria() {
@@ -293,7 +292,7 @@ async function onDeleteSelected(collectionId, triggerBtn) {
 }
 
 // ---------------------------------------------------------------------------
-// قائمة العناصر (تحديد + سحب-وإفلات + أزرار لأعلى/أسفل)
+// قائمة العناصر (تحديد + سحب-وإفلات + حقل رقم الترتيب)
 // ---------------------------------------------------------------------------
 
 function buildItemsList(locale, collection, items) {
@@ -328,26 +327,31 @@ function buildItemRow(locale, collection, items, item, index) {
   });
   row.addEventListener("dragend", () => {
     row.classList.remove("is-dragging");
+    document.querySelectorAll(".keepit-im-row.is-drag-over, .keepit-im-row.is-drag-over-after").forEach((el) => clearDragOver(/** @type {HTMLElement} */ (el)));
     draggedItemId = null;
   });
   row.addEventListener("dragover", (e) => {
     if (!draggedItemId || draggedItemId === item.id) return;
     e.preventDefault();
     if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
-    row.classList.add("is-drag-over");
+    const placeAfter = isPointerInLowerHalf(e, row);
+    row.classList.toggle("is-drag-over", !placeAfter);
+    row.classList.toggle("is-drag-over-after", placeAfter);
   });
-  row.addEventListener("dragleave", () => row.classList.remove("is-drag-over"));
+  row.addEventListener("dragleave", () => clearDragOver(row));
   row.addEventListener("drop", (e) => {
     e.preventDefault();
-    row.classList.remove("is-drag-over");
+    const placeAfter = isPointerInLowerHalf(e, row);
+    clearDragOver(row);
     if (!draggedItemId || draggedItemId === item.id) return;
-    void onReorder(collection.id, reorderByDrag(items, draggedItemId, item.id));
+    const ids = items.map((it) => it.id);
+    void onReorder(collection.id, reorderByDrag(ids, draggedItemId, item.id, placeAfter));
   });
 
   const grip = document.createElement("span");
   grip.className = "keepit-im-row__grip";
   grip.innerHTML = ICON_GRIP;
-  grip.setAttribute("aria-hidden", "true"); // زخرفي بحت — السحب-والإفلات غير متاح بلوحة المفاتيح أصلاً؛ أزرار لأعلى/أسفل أدناه هي المسار الكامل الإتاحة
+  grip.setAttribute("aria-hidden", "true"); // زخرفي بحت — السحب-والإفلات غير متاح بلوحة المفاتيح أصلاً؛ حقل رقم الترتيب أدناه هو المسار الكامل الإتاحة
 
   const checkbox = document.createElement("input");
   checkbox.type = "checkbox";
@@ -367,8 +371,10 @@ function buildItemRow(locale, collection, items, item, index) {
   link.target = "_blank";
   link.rel = "noopener noreferrer";
   link.title = item.title;
-  link.draggable = false; // <a> قابل للسحب افتراضيًا في المتصفح (سحب الرابط نفسه)؛ نُعطّله صراحة حتى يتولى سحب الصف (أعلاه) التعامل مع أي سحب يبدأ فوقه
+  link.draggable = false; // <a> is natively draggable; disable so row drag-and-drop wins.
+
   link.append(buildFavicon(item));
+
   const body = document.createElement("span");
   body.className = "keepit-im-row__body";
   const titleEl = document.createElement("span");
@@ -380,40 +386,102 @@ function buildItemRow(locale, collection, items, item, index) {
   body.append(titleEl, hostEl);
   link.append(body);
 
-  const moveButtons = document.createElement("div");
-  moveButtons.className = "keepit-im-row__move-buttons";
+  const positionInput = buildPositionInput(locale, collection, items, item, index);
 
-  const upBtn = document.createElement("button");
-  upBtn.type = "button";
-  upBtn.className = "btn btn--icon btn--sm";
-  upBtn.innerHTML = ICON_UP;
-  upBtn.dataset.focusKey = `move-up-${item.id}`;
-  upBtn.setAttribute("aria-label", t(locale, "moveUpAriaLabel", { title: item.title }));
-  upBtn.disabled = index === 0;
-  upBtn.addEventListener("click", () => onReorder(collection.id, moveInArray(items, item.id, -1)));
-
-  const downBtn = document.createElement("button");
-  downBtn.type = "button";
-  downBtn.className = "btn btn--icon btn--sm";
-  downBtn.innerHTML = ICON_DOWN;
-  downBtn.dataset.focusKey = `move-down-${item.id}`;
-  downBtn.setAttribute("aria-label", t(locale, "moveDownAriaLabel", { title: item.title }));
-  downBtn.disabled = index === items.length - 1;
-  downBtn.addEventListener("click", () => onReorder(collection.id, moveInArray(items, item.id, 1)));
-
-  moveButtons.append(upBtn, downBtn);
-  row.append(grip, checkbox, link, moveButtons);
+  row.append(grip, checkbox, link, positionInput);
   return row;
 }
 
+// ---------------------------------------------------------------------------
+// Order-number field: the keyboard-accessible path for reordering.
+// ---------------------------------------------------------------------------
+
+function buildPositionInput(locale, collection, items, item, index) {
+  const input = document.createElement("input");
+  input.type = "number";
+  input.className = "keepit-im-row__position";
+  input.min = "1";
+  input.max = String(items.length);
+  input.step = "1";
+  input.value = String(index + 1);
+  input.dataset.focusKey = `position-${item.id}`;
+  input.setAttribute("aria-label", t(locale, "positionAriaLabel", { title: item.title }));
+
+  // Enter and blur both commit; this guard stops the double save.
+  let committed = false;
+  const commit = () => {
+    if (committed) return;
+    const requested = Number.parseInt(input.value, 10);
+    if (!Number.isFinite(requested) || requested === index + 1) {
+      input.value = String(index + 1); // invalid or unchanged: restore, save nothing
+      return;
+    }
+    committed = true;
+    const ids = items.map((it) => it.id);
+    void onReorder(collection.id, moveToPosition(ids, item.id, requested));
+  };
+
+  input.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    commit();
+  });
+  input.addEventListener("blur", commit);
+  return input;
+}
+
+async function onReorder(collectionId, newOrder) {
+  try {
+    const saved = await reorderItems(collectionId, newOrder);
+    if (saved) showToast(t(currentLocale, "reorderSuccessToast"), "success");
+  } catch (error) {
+    console.error("[Keepit] Failed to save item order:", error);
+    showToast(t(currentLocale, "errorGeneric"), "error");
+  }
+  activeDialogRefresh?.();
+}
+
+// ---------------------------------------------------------------------------
+// Small helpers
+// ---------------------------------------------------------------------------
+
+/** @param {DragEvent} event @param {HTMLElement} row */
+function isPointerInLowerHalf(event, row) {
+  const rect = row.getBoundingClientRect();
+  return event.clientY > rect.top + rect.height / 2;
+}
+
+/** @param {HTMLElement} row */
+function clearDragOver(row) {
+  row.classList.remove("is-drag-over", "is-drag-over-after");
+}
+
+/**
+ * Disables a button while an async action runs (prevents duplicate submits).
+ * @param {HTMLButtonElement} button
+ * @param {() => Promise<void>} action
+ */
+async function withBusyButton(button, action) {
+  if (button.disabled) return;
+  button.disabled = true;
+  try {
+    await action();
+  } catch (error) {
+    console.error("[Keepit] Item manager action failed:", error);
+    showToast(t(currentLocale, "errorGeneric"), "error");
+  } finally {
+    button.disabled = false;
+  }
+}
+
 function buildFavicon(item) {
-  if (isSafeFaviconUrl(item.faviconUrl)) {
+  const src = faviconSrc(item.url, item.faviconUrl);
+  if (src) {
     const img = document.createElement("img");
     img.className = "favicon";
-    img.src = item.faviconUrl;
+    img.src = src;
     img.alt = "";
     img.loading = "lazy";
-    img.draggable = false; // <img> قابلة للسحب افتراضيًا أيضًا؛ نفس سبب تعطيل السحب على الرابط أعلاه
     img.addEventListener("error", () => img.replaceWith(buildFaviconFallback()), { once: true });
     return img;
   }
@@ -424,7 +492,7 @@ function buildFaviconFallback() {
   const span = document.createElement("span");
   span.className = "favicon-fallback";
   span.setAttribute("aria-hidden", "true");
-  span.innerHTML = ICON_LINK_FALLBACK;
+  span.innerHTML = ICON_LINK_FALLBACK; // static SVG literal, never user data
   return span;
 }
 
@@ -433,60 +501,5 @@ function hostnameOf(url) {
     return new URL(url).hostname.replace(/^www\./, "");
   } catch {
     return url;
-  }
-}
-
-/** @param {Array<any>} items @param {string} itemId @param {1|-1} direction */
-function moveInArray(items, itemId, direction) {
-  const ids = items.map((it) => it.id);
-  const idx = ids.indexOf(itemId);
-  const newIdx = idx + direction;
-  if (idx === -1 || newIdx < 0 || newIdx >= ids.length) return ids;
-  [ids[idx], ids[newIdx]] = [ids[newIdx], ids[idx]];
-  return ids;
-}
-
-/** يُدرج draggedId مباشرة قبل موضع targetId الحالي. */
-function reorderByDrag(items, draggedId, targetId) {
-  const ids = items.map((it) => it.id).filter((id) => id !== draggedId);
-  const targetIndex = ids.indexOf(targetId);
-  ids.splice(targetIndex, 0, draggedId);
-  return ids;
-}
-
-async function onReorder(collectionId, newOrderIds) {
-  try {
-    await reorderItems(collectionId, newOrderIds);
-    activeDialogRefresh?.();
-  } catch (err) {
-    console.error("[Keepit item-manager]", err);
-    showToast(t(currentLocale, "errorGeneric"), "error");
-  }
-}
-
-// ---------------------------------------------------------------------------
-// أداة مشتركة
-// ---------------------------------------------------------------------------
-
-/**
- * aria-disabled عمدًا لا disabled الفعلية — راجع الشرح المطوَّل لنفس
- * القرار في options/bookmarks-panel.js: تعطيل عنصر مُركَّز عليه فعليًا
- * يُفقده التركيز فورًا (سلوك متصفح قياسي)، فيُبطل rerenderPreservingFocus
- * تمامًا في هذه اللوحة أيضًا.
- * @param {HTMLButtonElement} btn
- * @param {() => Promise<void>} action
- */
-async function withBusyButton(btn, action) {
-  if (btn.dataset.busy === "1") return;
-  btn.dataset.busy = "1";
-  btn.setAttribute("aria-disabled", "true");
-  try {
-    await action();
-  } catch (err) {
-    console.error("[Keepit item-manager]", err);
-    showToast(t(currentLocale, "errorGeneric"), "error");
-  } finally {
-    delete btn.dataset.busy;
-    btn.removeAttribute("aria-disabled");
   }
 }

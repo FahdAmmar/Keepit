@@ -1,0 +1,103 @@
+/*
+ * Options page v2: same visual language as the popup (see popup/redesign.css).
+ * Loads after options/main.css and shared/design-tokens.css.
+ */
+body { background-image: none; background-color: var(--color-bg); }
+
+/* ---------- Top bar ---------- */
+.options__topbar {
+  background: var(--color-surface);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-bottom: 1px solid var(--color-border);
+  box-shadow: none;
+}
+.options__logo {
+  background: var(--color-primary);
+  box-shadow: none;
+}
+.options__logo::after { display: none; }
+.options__title {
+  background: none;
+  -webkit-text-fill-color: currentColor;
+  color: var(--color-text);
+  letter-spacing: 0;
+}
+
+/* ---------- Sidebar: collections with colour fins ---------- */
+.options__sidebar { background: var(--color-surface); }
+.options__collections .collection-row {
+  position: relative;
+  border-radius: 12px;
+  background: transparent;
+  transform: none;
+}
+.options__collections .collection-row::before {
+  inset-inline-start: 3px;
+  top: 50%;
+  bottom: auto;
+  width: 4px;
+  height: 22px;
+  translate: 0 -50%;
+  background: var(--row-accent, var(--color-tag-slate));
+  box-shadow: none;
+  opacity: .55;
+  transform: none;
+  transition: height var(--transition-fast), opacity var(--transition-fast);
+}
+.options__collections .collection-row:hover,
+.options__collections .collection-row:focus-within { background: var(--color-surface-raised); }
+.options__collections .collection-row:hover::before,
+.options__collections .collection-row:focus-within::before,
+.options__collections .collection-row--selected::before { height: 32px; opacity: 1; transform: none; }
+.options__collections .collection-row--selected {
+  background: color-mix(in srgb, var(--row-accent, var(--color-primary)) 12%, var(--color-surface));
+}
+.options__collections .collection-row--selected .collection-row__chevron { color: var(--row-accent, var(--color-primary)); }
+
+/* ---------- Main: collection header & site cards ---------- */
+.options__main { background: var(--color-bg); }
+.options__collection-title { letter-spacing: 0; }
+.options__items-grid .item-row {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  box-shadow: none;
+  align-items: center;
+}
+.options__items-grid .item-row::before { display: none; }
+.options__items-grid .item-row:hover {
+  background: var(--color-surface-raised);
+  border-color: var(--color-border-strong);
+  box-shadow: var(--shadow-sm);
+  transform: none;
+}
+.item-row__host,
+.options__search-results-tag {
+  font-family: var(--font-family-base);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .options__collections .collection-row::before { transition: none; }
+}
+
+/* ---------- Search shortcut hint (Ctrl/⌘+K) ---------- */
+.options__search { position: relative; }
+.options__search input { padding-inline-end: 64px; }
+.options__kbd {
+  position: absolute;
+  inset-inline-end: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 0 6px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  color: var(--color-text-tertiary);
+  font: inherit;
+  font-size: var(--fs-2xs);
+  unicode-bidi: isolate;
+  pointer-events: none;
+}
+.options__search:focus-within .options__kbd { display: none; }

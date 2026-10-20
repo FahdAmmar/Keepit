@@ -54,10 +54,21 @@ function handleStorageChange(changes, areaName) {
   const fresh = addedEntries.filter((e) => now - e.deletedAt < UNDO_TOAST_FRESHNESS_MS);
   if (fresh.length === 0) return; // دفعة قديمة (مثلاً وصلت أثناء تحميل الصفحة) — لا نُزعج المستخدم بلا داعٍ
 
-  if (fresh.length === 1) {
-    showUndoToast(fresh[0]);
+  // "تراجع" عن إضافة موقع للتو (popup) حذفٌ عادي يبقى قابلًا للاستعادة من السلة،
+  // لكن لا فائدة من إشعار "تم الحذف — تراجع" فوق إشعار التراجع نفسه. تُسجّل
+  // الـpopup معرّف الموقع في window.KeepitSuppressTrashToast قبل الحذف.
+  const suppressed = /** @type {Set<string> | undefined} */ (/** @type {any} */ (window).KeepitSuppressTrashToast);
+  const visible = fresh.filter((e) => {
+    if (e.kind !== "item" || !suppressed?.has(e.item.id)) return true;
+    suppressed.delete(e.item.id);
+    return false;
+  });
+  if (visible.length === 0) return;
+
+  if (visible.length === 1) {
+    showUndoToast(visible[0]);
   } else {
-    showMultiDeleteToast(fresh.length);
+    showMultiDeleteToast(visible.length);
   }
 }
 

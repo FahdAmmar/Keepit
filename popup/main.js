@@ -149,6 +149,27 @@
             quickAddSelectCollection: "\u0627\u062E\u062A\u0631 \u0627\u0644\u0645\u062C\u0645\u0648\u0639\u0629",
             quickAddSaved: "\u0645\u062D\u0641\u0648\u0638",
             quickAddAdd: "\u0625\u0636\u0627\u0641\u0629",
+            quickAddSave: "حفظ",
+            quickAddSaveHere: "حفظ هنا",
+            quickAddMore: "أخرى",
+            quickAddSavedIn: "محفوظة في «{name}»",
+            removeSavedAction: "إزالة",
+            undoAddAction: "تراجع",
+            toastItemAddedTo: "تمت الإضافة إلى «{name}»",
+            toastItemAddUndone: "أُلغيت الإضافة",
+            toastItemAddUndoFailed: "تعذّر التراجع عن الإضافة",
+            syncStatusOk: "المزامنة المحلية تعمل",
+            syncStatusError: "تعذّرت آخر مزامنة، افتح الإدارة للتفاصيل",
+            moreActionsAriaLabel: "المزيد من الخيارات",
+            filterAll: "الكل",
+            filterPinned: "المثبّتة",
+            newCollectionShort: "مجموعة جديدة",
+            pinnedBadgeLabel: "مثبّتة",
+            itemsCountZero: "فارغة",
+            itemsCountOne: "موقع واحد",
+            itemsCountTwo: "موقعان",
+            itemsCountFew: "{count} مواقع",
+            itemsCountMany: "{count} موقعًا",
             quickAddShortcutHint: "\u0623\u0648 \u0627\u0636\u063A\u0637 {shortcut}",
             quickAddAlsoSavedIn: 'محفوظ أيضًا في "{name}"',
             collectionsSectionTitle: "\u0627\u0644\u0645\u062C\u0645\u0648\u0639\u0627\u062A",
@@ -285,6 +306,27 @@
             quickAddSelectCollection: "Choose collection",
             quickAddSaved: "Saved",
             quickAddAdd: "Add",
+            quickAddSave: "Save",
+            quickAddSaveHere: "Save here",
+            quickAddMore: "More",
+            quickAddSavedIn: "Saved in “{name}”",
+            removeSavedAction: "Remove",
+            undoAddAction: "Undo",
+            toastItemAddedTo: "Added to “{name}”",
+            toastItemAddUndone: "Addition undone",
+            toastItemAddUndoFailed: "Couldn't undo the addition",
+            syncStatusOk: "Local sync is working",
+            syncStatusError: "The last sync failed. Open the manager for details",
+            moreActionsAriaLabel: "More options",
+            filterAll: "All",
+            filterPinned: "Pinned",
+            newCollectionShort: "New collection",
+            pinnedBadgeLabel: "Pinned",
+            itemsCountZero: "Empty",
+            itemsCountOne: "1 site",
+            itemsCountTwo: "2 sites",
+            itemsCountFew: "{count} sites",
+            itemsCountMany: "{count} sites",
             quickAddShortcutHint: "or press {shortcut}",
             quickAddAlsoSavedIn: 'Also saved in "{name}"',
             collectionsSectionTitle: "Collections",
@@ -686,6 +728,7 @@
     var St = {
             sun: '<circle cx="12" cy="12" r="4.2"/><path d="M12 3v2.2M12 18.8V21M4.9 4.9l1.55 1.55M17.55 17.55l1.55 1.55M3 12h2.2M18.8 12H21M4.9 19.1l1.55-1.55M17.55 6.45l1.55-1.55"/>',
             moon: '<path d="M20.2 14.3A8.2 8.2 0 1 1 9.7 3.8a6.6 6.6 0 0 0 10.5 10.5Z"/>',
+            more: '<circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none"/>',
             plus: '<path d="M12 5v14M5 12h14"/>',
             trash: '<path d="M4 7h16M9.5 7V5.2a1.2 1.2 0 0 1 1.2-1.2h2.6a1.2 1.2 0 0 1 1.2 1.2V7M6.5 7l.7 12.1A2 2 0 0 0 9.2 21h5.6a2 2 0 0 0 2-1.9L18 7"/>',
             externalLink: '<path d="M9 6H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3M14 4h6v6M20 4 11 13"/>',
@@ -736,6 +779,13 @@
         }, e)
     }
 
+    // Arabic-aware count label ("موقعان" for 2, "مواقع" for 3-10, "موقعًا" above).
+    function itemsCountText(count) {
+        return count === 0 ? n("itemsCountZero") : count === 1 ? n("itemsCountOne") : count === 2 ? n("itemsCountTwo") : n(count <= 10 ? "itemsCountFew" : "itemsCountMany", {
+            count: String(count)
+        })
+    }
+
     function Ge(t) {
         let {
             collection: e
@@ -747,18 +797,29 @@
             },
             onClick: () => t.onOpen()
         }, [r("span", {
+            className: "collection-row__tile"
+        }, [r("span", {
             className: "color-dot",
             dataset: {
                 color: e.color
             }
-        }), r("span", {
+        })]), r("span", {
+            className: "collection-row__text"
+        }, [r("span", {
             className: "collection-row__name",
             attrs: {
                 title: e.name
             }
         }, [e.name]), r("span", {
-            className: "count-badge"
-        }, [String(e.items.length)]), r("span", {
+            className: "collection-row__meta"
+        }, [itemsCountText(e.items.length)])]), e.pinned ? r("span", {
+            className: "collection-row__pin",
+            attrs: {
+                role: "img",
+                title: n("pinnedBadgeLabel"),
+                "aria-label": n("pinnedBadgeLabel")
+            }
+        }, [v("pin")]) : !1, r("span", {
             className: "collection-row__chevron"
         }, [$("chevronRight")])])];
         return t.actions && t.actions.length > 0 && i.push(r("span", {
@@ -774,7 +835,10 @@
                 s.stopPropagation(), a.onClick()
             }
         }, [v(a.iconName)])))), r("div", {
-            className: `collection-row${t.selected?" collection-row--selected":""}`
+            className: `collection-row${t.selected?" collection-row--selected":""}`,
+            dataset: {
+                tabColor: e.color
+            }
         }, i)
     }
     var me = ["#5B8DEF", "#8B7CF6", "#4FB8D0", "#4CAF7D", "#E0A63E", "#E2685C", "#7C8DB5"];
@@ -1093,15 +1157,21 @@
                     }
                 }), e.append(this.stack)
             }
-            show(e, o = "info") {
+            show(e, o = "info", action) {
                 let i = o === "success" ? "check" : o === "error" ? "alertTriangle" : "info",
                     a = r("div", {
-                        className: `toast toast--${o}`
-                    }, [v(i), r("span", {}, [e])]);
-                this.stack.append(a);
-                let s = () => a.remove(),
-                    p = setTimeout(s, Et);
-                a.addEventListener("click", () => {
+                        className: `toast toast--${o}${action?" toast--has-action":""}`
+                    }, [v(i), r("span", {}, [e])]),
+                    s = () => a.remove(),
+                    p = setTimeout(s, action ? Et + 3e3 : Et);
+                if (action) a.append(r("button", {
+                    type: "button",
+                    className: "toast__action",
+                    onClick: ev => {
+                        ev.stopPropagation(), clearTimeout(p), s(), action.onClick()
+                    }
+                }, [action.label]));
+                this.stack.append(a), a.addEventListener("click", () => {
                     clearTimeout(p), s()
                 })
             }
@@ -1112,24 +1182,72 @@
 
     function ot(t) {
         let e = t.resolvedTheme === "dark",
-            o = t.locale === "ar" ? "EN" : "\u0639";
-        let refreshBtn = r("button", {
-            type: "button",
-            className: "btn btn--icon btn--refresh",
+            o = t.locale === "ar" ? "EN" : "\u0639",
+            menu = r("div", {
+                className: "popup__menu",
+                attrs: {
+                    role: "menu"
+                },
+                hidden: !0
+            }),
+            syncState = t.syncState ?? "off",
+            toggle = r("button", {
+                type: "button",
+                className: "btn btn--icon popup__menu-btn",
+                dataset: syncState === "off" ? {} : {
+                    sync: syncState
+                },
+                attrs: {
+                    "aria-label": n("moreActionsAriaLabel"),
+                    title: n("moreActionsAriaLabel"),
+                    "aria-haspopup": "menu",
+                    "aria-expanded": "false"
+                }
+            }, [v("more")]),
+            closeMenu = focus => {
+                menu.hidden = !0, toggle.setAttribute("aria-expanded", "false"), document.removeEventListener("pointerdown", onAway, !0), document.removeEventListener("keydown", onKey, !0), focus && toggle.focus()
+            },
+            onAway = ev => {
+                if (!menu.isConnected) return void closeMenu(!1);
+                menu.contains(ev.target) || toggle.contains(ev.target) || closeMenu(!1)
+            },
+            onKey = ev => {
+                if (!menu.isConnected) return void closeMenu(!1);
+                if (ev.key === "Escape") {
+                    ev.preventDefault(), closeMenu(!0);
+                    return
+                }
+                if (ev.key !== "ArrowDown" && ev.key !== "ArrowUp") return;
+                let items = [...menu.querySelectorAll("button")];
+                if (items.length === 0) return;
+                ev.preventDefault();
+                let at = items.indexOf(document.activeElement);
+                items[(at + (ev.key === "ArrowDown" ? 1 : -1) + items.length) % items.length].focus()
+            },
+            openMenu = () => {
+                menu.hidden = !1, toggle.setAttribute("aria-expanded", "true"), document.addEventListener("pointerdown", onAway, !0), document.addEventListener("keydown", onKey, !0), menu.querySelector("button")?.focus()
+            },
+            item = (icon, label, onClick) => r("button", {
+                type: "button",
+                className: "popup__menu-item",
+                attrs: {
+                    role: "menuitem"
+                },
+                onClick: () => {
+                    closeMenu(!1), onClick()
+                }
+            }, [icon, r("span", {}, [label])]);
+        syncState !== "off" && menu.append(r("div", {
+            className: `popup__menu-status popup__menu-status--${syncState}`,
             attrs: {
-                "aria-label": n("refreshAriaLabel"),
-                title: n("refreshAriaLabel")
+                role: "status"
             }
-        }, [v("refresh")]);
-        refreshBtn.addEventListener("click", async () => {
-            if (refreshBtn.classList.contains("is-loading")) return;
-            refreshBtn.classList.add("is-loading");
-            try {
-                await t.onRefresh();
-            } finally {
-                refreshBtn.classList.remove("is-loading");
-            }
-        });
+        }, [r("span", {
+            className: "popup__menu-status-dot"
+        }), r("span", {}, [n(syncState === "ok" ? "syncStatusOk" : "syncStatusError")])]));
+        menu.append(item(r("span", {
+            className: "popup__menu-glyph"
+        }, [o]), n("languageSwitchAriaLabel"), () => t.onToggleLocale()), item(v(e ? "sun" : "moon"), e ? n("themeSwitchToLight") : n("themeSwitchToDark"), () => t.onToggleTheme()), item(v("refresh"), n("refreshAriaLabel"), () => void t.onRefresh())), toggle.addEventListener("click", () => menu.hidden ? openMenu() : closeMenu(!0));
         return r("header", {
             className: "popup__header"
         }, [r("div", {
@@ -1142,30 +1260,44 @@
             className: "popup__header-actions"
         }, [r("button", {
             type: "button",
-            className: "btn btn--icon btn--lang",
-            attrs: {
-                "aria-label": n("languageSwitchAriaLabel"),
-                title: n("languageSwitchAriaLabel")
-            },
-            onClick: () => t.onToggleLocale()
-        }, [o]), r("button", {
-            type: "button",
             className: "btn btn--icon",
             attrs: {
-                "aria-label": e ? n("themeSwitchToLight") : n("themeSwitchToDark"),
-                title: e ? n("themeSwitchToLight") : n("themeSwitchToDark")
-            },
-            onClick: () => t.onToggleTheme()
-        }, [v(e ? "sun" : "moon")]), refreshBtn, r("button", {
-            type: "button",
-            className: "btn btn--icon",
-            attrs: {
-                "aria-label": n("openFullManager")
+                "aria-label": n("openFullManager"),
+                title: n("openFullManager")
             },
             onClick: () => t.onOpenManager()
-        }, [v("sliders")])])])
+        }, [v("sliders")]), r("div", {
+            className: "popup__menu-wrap"
+        }, [toggle, menu])])])
     }
 
+    // Already-saved state: where the page lives, plus the two actions that matter.
+    function renderSavedState(t) {
+        return r("div", {
+            className: "quick-add__saved-state"
+        }, [r("p", {
+            className: "quick-add__saved-line"
+        }, [r("span", {
+            className: "quick-add__saved-icon"
+        }, [v("check")]), r("span", {
+            className: "quick-add__saved-text"
+        }, [n("quickAddSavedIn", {
+            name: t.savedItem.collection.name
+        })])]), r("div", {
+            className: "quick-add__saved-actions"
+        }, [r("button", {
+            type: "button",
+            className: "chip",
+            onClick: () => t.onMoveSaved()
+        }, [v("folderOpen"), n("moveItemConfirmAction")]), r("button", {
+            type: "button",
+            className: "chip chip--danger",
+            onClick: () => t.onRemoveSaved()
+        }, [v("trash"), n("removeSavedAction")])])])
+    }
+
+    // Save card: one-tap chips for the most recently used collections replace
+    // the old <select>; the full list stays available behind the "more" chip.
     function ge(t) {
         let {
             activeTab: e
@@ -1175,26 +1307,66 @@
         }, [r("p", {
             className: "quick-add__tab-host"
         }, [n("quickAddTabUnavailable")])]);
-        let o = r("select", {
-            className: "input quick-add__select",
-            attrs: {
-                "aria-label": n("quickAddSelectCollection")
-            }
-        }, t.collections.map(a => r("option", {
-            value: a.id,
-            selected: a.id === t.selectedCollectionId
-        }, [a.name])));
+        let single = t.collections.length === 1,
+            o = r("select", {
+                className: "input quick-add__select",
+                attrs: {
+                    "aria-label": n("quickAddSelectCollection")
+                }
+            }, t.collections.map(a => r("option", {
+                value: a.id,
+                selected: a.id === t.selectedCollectionId
+            }, [a.name])));
         o.addEventListener("change", () => t.onSelectCollection(o.value)), t.selectedCollectionId && (o.value = t.selectedCollectionId);
-        let i = t.isAlreadySaved ? r("button", {
+        let chips = null;
+        if (t.collections.length > 1) {
+            let lastAdded = c => c.items.reduce((latest, it) => Math.max(latest, it.createdAt || 0), 0),
+                ranked = [...t.collections].sort((a, b) => lastAdded(b) - lastAdded(a)).slice(0, 2),
+                chosen = t.collections.find(c => c.id === t.selectedCollectionId);
+            chosen && !ranked.includes(chosen) && (ranked[ranked.length - 1] = chosen), o.hidden = !0, chips = r("div", {
+                className: "quick-add__chips",
+                attrs: {
+                    role: "group",
+                    "aria-label": n("quickAddSelectCollection")
+                }
+            }, [...ranked.map(c => r("button", {
+                type: "button",
+                className: `chip${c.id===t.selectedCollectionId?" chip--active":""}`,
+                attrs: {
+                    "aria-pressed": c.id === t.selectedCollectionId ? "true" : "false"
+                },
+                dataset: {
+                    tabColor: c.color
+                },
+                onClick: () => t.onSelectCollection(c.id)
+            }, [r("span", {
+                className: "chip__dot"
+            }), r("span", {
+                className: "chip__label"
+            }, [c.name])])), t.collections.length > ranked.length ? r("button", {
+                type: "button",
+                className: "chip chip--more",
+                attrs: {
+                    "aria-expanded": "false"
+                },
+                onClick: ev => {
+                    let opening = o.hidden;
+                    o.hidden = !opening, ev.currentTarget.setAttribute("aria-expanded", String(opening)), opening && o.focus()
+                }
+            }, [n("quickAddMore")]) : !1])
+        } else single && (o.hidden = !0);
+        let i = t.isAlreadySaved && t.savedItem ? renderSavedState(t) : t.isAlreadySaved ? r("button", {
             type: "button",
-            className: "btn btn--secondary",
+            className: "btn btn--secondary quick-add__saved",
             disabled: !0
         }, [v("check"), n("quickAddSaved")]) : r("button", {
             type: "button",
-            className: "btn btn--primary",
+            className: "btn btn--primary quick-add__save",
             disabled: t.collections.length === 0,
             onClick: () => t.onAdd()
-        }, [v("plus"), n("quickAddAdd")]);
+        }, [v("plus"), n(single ? "quickAddSaveHere" : "quickAddSave"), t.shortcutHint ? r("small", {
+            className: "quick-add__kbd"
+        }, [t.shortcutHint]) : !1]);
         return r("div", {
             className: "quick-add"
         }, [r("div", {
@@ -1205,16 +1377,12 @@
             className: "quick-add__tab-title"
         }, [e.title]), r("p", {
             className: "quick-add__tab-host"
-        }, [R(e.url)])])]), r("div", {
+        }, [R(e.url)])])]), chips, chips ? o : !1, r("div", {
             className: "quick-add__row"
-        }, [o, i]), t.alsoSavedIn ? r("p", {
+        }, [i]), t.alsoSavedIn ? r("p", {
             className: "quick-add__shortcut-hint"
         }, [n("quickAddAlsoSavedIn", {
             name: t.alsoSavedIn.name
-        })]) : !1, t.shortcutHint && !t.isAlreadySaved ? r("p", {
-            className: "quick-add__shortcut-hint"
-        }, [n("quickAddShortcutHint", {
-            shortcut: t.shortcutHint
         })]) : !1])
     }
     var at = document.getElementById("app");
@@ -1222,10 +1390,22 @@
     var pe = r("div"),
         ue = r("div", {
             className: "popup__content"
+        }),
+        bottomBar = r("div", {
+            className: "popup__bar"
         });
     at.append(r("div", {
         className: "popup"
-    }, [pe, ue]));
+    }, [pe, ue, bottomBar]));
+
+    // Sticky footer: creating a collection is always one tap away on the list screen.
+    function renderBottomBar() {
+        j(bottomBar), bottomBar.append(r("button", {
+            type: "button",
+            className: "popup__bar-new",
+            onClick: () => rt()
+        }, [v("plus"), n("newCollectionShort")]))
+    }
     var F = new X(document.body),
         m = {
             collections: [],
@@ -1235,7 +1415,9 @@
             activeTab: null,
             quickAddCollectionId: null,
             shortcutHint: null,
-            searchQuery: ""
+            searchQuery: "",
+            listFilter: "all",
+            syncState: "off"
         },
         Z, Y;
 
@@ -1247,6 +1429,7 @@
         let t = ot({
             resolvedTheme: Z.resolved,
             locale: Y.locale,
+            syncState: m.syncState,
             onToggleTheme: () => {
                 Z.setPreference(Z.resolved === "dark" ? "light" : "dark").then(U)
             },
@@ -1271,10 +1454,31 @@
                 result && result.ok !== !1 ? F.show(n(result.changed ? "refreshToastChanged" : "refreshToastUpToDate"), result.changed ? "success" : "info") : F.show(n("refreshToastError"), "error")
             }
         });
-        pe.replaceWith(t), pe = t
+        pe.replaceWith(t), pe = t, renderBottomBar()
     }
     async function Mt() {
         await fe.default.runtime.openOptionsPage(), window.close()
+    }
+
+    // Local-sync health for the header menu: "off" (hidden), "ok" or "error".
+    var SYNC_STATUS_KEY = "keepit:fsSync";
+
+    function syncStateOf(t) {
+        return !t?.enabled || !t?.folderName ? "off" : t.lastError || t.lastPullError ? "error" : "ok"
+    }
+    async function loadSyncState() {
+        let apply = t => {
+            let e = syncStateOf(t);
+            e !== m.syncState && (m.syncState = e, U())
+        };
+        try {
+            let t = await globalThis.chrome.storage.local.get(SYNC_STATUS_KEY);
+            apply(t[SYNC_STATUS_KEY]), globalThis.chrome.storage.onChanged.addListener((e, o) => {
+                o === "local" && SYNC_STATUS_KEY in e && apply(e[SYNC_STATUS_KEY].newValue)
+            })
+        } catch (t) {
+            console.error("[Keepit] sync status unavailable", t)
+        }
     }
 
     // --- List screen: quick-add + search + collections ---------------------
@@ -1291,6 +1495,7 @@
         mountedScreenName = null;
 
     function D() {
+        bottomBar.hidden = m.screen.name !== "list";
         if (m.screen.name === "list") {
             mountedScreenName === "list" && listResultsEl ? (renderQuickAddSection(), renderListResults()) : (j(ue), ue.append(buildListScreen()), mountedScreenName = "list");
             return
@@ -1314,9 +1519,14 @@
         });
         return e.addEventListener("input", () => {
             m.searchQuery = e.value, renderListResults()
-        }), listSearchInputEl = e, t.append(r("div", {
+        }), listSearchInputEl = e, t.prepend(r("div", {
             className: "popup__search"
-        }, [v("search"), e])), listResultsEl = r("div", {}, []), t.append(listResultsEl), renderQuickAddSection(), renderListResults(), t
+        }, [v("search"), e, r("kbd", {
+            className: "popup__kbd",
+            attrs: {
+                "aria-hidden": "true"
+            }
+        }, [/Mac|iPhone|iPad/.test(navigator.userAgent) ? "\u2318K" : "Ctrl K"])])), listResultsEl = r("div", {}, []), t.append(listResultsEl), renderQuickAddSection(), renderListResults(), t
     }
 
     // يحدّث placeholder و aria-label لحقل البحث المُركَّب مسبقًا دون إعادة
@@ -1333,11 +1543,11 @@
             activeTab: m.activeTab,
             collections: m.collections,
             selectedCollectionId: m.quickAddCollectionId,
-            isAlreadySaved: lt(m.quickAddCollectionId, m.activeTab?.url),
+            ...savedProps(m.quickAddCollectionId),
             alsoSavedIn: m.activeTab?.url && globalThis.KeepitDedup ? globalThis.KeepitDedup.findItemAcrossCollections(m.collections, m.activeTab.url, m.quickAddCollectionId)?.collection ?? null : null,
             shortcutHint: m.shortcutHint ?? void 0,
             onSelectCollection: e => {
-                m.quickAddCollectionId = e
+                m.quickAddCollectionId = e, renderQuickAddSection()
             },
             onAdd: () => void st()
         })))
@@ -1394,26 +1604,43 @@
             listResultsEl.append(buildSearchResultsView(t, searchAllSavedItems(t)));
             return
         }
-        listResultsEl.append(r("div", {
+        let pinnedCount = m.collections.filter(c => c.pinned).length;
+        pinnedCount === 0 && (m.listFilter = "all");
+        // The filtered view uses a different class on purpose: collection-reorder.js
+        // only attaches to ".collection-list", and saving a partial order would
+        // silently reshuffle the hidden collections.
+        let filtered = m.listFilter === "pinned",
+            shown = filtered ? m.collections.filter(c => c.pinned) : m.collections,
+            segment = (key, label, count) => r("button", {
+                type: "button",
+                className: `segmented__btn${m.listFilter===key?" segmented__btn--active":""}`,
+                attrs: {
+                    "aria-pressed": m.listFilter === key ? "true" : "false"
+                },
+                onClick: () => {
+                    m.listFilter = key, renderListResults()
+                }
+            }, [label, r("span", {
+                className: "segmented__count"
+            }, [String(count)])]);
+        m.collections.length > 0 && listResultsEl.append(r("div", {
             className: "section-heading"
-        }, [r("span", {
-            className: "section-heading__title"
-        }, [n("collectionsSectionTitle")]), r("button", {
-            type: "button",
-            className: "btn btn--icon",
+        }, [r("div", {
+            className: "segmented",
             attrs: {
-                "aria-label": n("createCollectionAriaLabel")
-            },
-            onClick: () => rt()
-        }, [v("plus")])])), m.collections.length === 0 ? listResultsEl.append(de({
+                role: "group",
+                "aria-label": n("collectionsSectionTitle")
+            }
+        }, [segment("all", n("filterAll"), m.collections.length), pinnedCount > 0 ? segment("pinned", n("filterPinned"), pinnedCount) : !1])]));
+        m.collections.length === 0 ? listResultsEl.append(de({
             iconName: "folderOpen",
             title: n("emptyCollectionsTitle"),
             description: n("emptyCollectionsDescription"),
             actionLabel: n("emptyCollectionsAction"),
             onAction: () => rt()
         })) : listResultsEl.append(r("div", {
-            className: "collection-list"
-        }, m.collections.map(e => Ge({
+            className: filtered ? "collection-subset" : "collection-list"
+        }, shown.map(e => Ge({
             collection: e,
             onOpen: () => {
                 m.searchQuery = "", m.screen = {
@@ -1511,7 +1738,7 @@
                 activeTab: m.activeTab,
                 collections: [e],
                 selectedCollectionId: e.id,
-                isAlreadySaved: lt(e.id, m.activeTab?.url),
+                ...savedProps(e.id),
                 shortcutHint: m.shortcutHint ?? void 0,
                 onSelectCollection: () => {},
                 onAdd: () => void st(e.id)
@@ -1532,19 +1759,57 @@
         }, [o, i, a])
     }
 
+    function savedItemOf(t, e) {
+        if (!t || !e) return null;
+        let o = it(t),
+            i = o?.items.find(a => a.url === e);
+        return o && i ? {
+            collection: o,
+            item: i
+        } : null
+    }
+
+    function savedProps(t) {
+        let e = savedItemOf(t, m.activeTab?.url);
+        return {
+            isAlreadySaved: !!e,
+            savedItem: e,
+            onMoveSaved: () => e && openMoveItemDialog(e.collection.id, e.item.id),
+            onRemoveSaved: () => e && void Rt(e.collection.id, e.item.id)
+        }
+    }
+
     function lt(t, e) {
         if (!t || !e) return !1;
         let o = it(t);
         return o ? o.items.some(i => i.url === e) : !1
     }
+    // Undo of a just-saved site. It is still an ordinary deletion (so it stays
+    // recoverable from the trash for 30 days); only the redundant "deleted - undo"
+    // toast is suppressed through a window-level set that trash/undo-toast.js reads.
+    async function undoAdd(collectionId, itemId) {
+        let suppressed = globalThis.KeepitSuppressTrashToast ??= new Set;
+        suppressed.add(itemId);
+        try {
+            await Ke(collectionId, itemId), F.show(n("toastItemAddUndone"), "info")
+        } catch (o) {
+            suppressed.delete(itemId), F.show(o instanceof Error ? o.message : n("toastItemAddUndoFailed"), "error")
+        }
+    }
     async function st(t) {
         let e = t ?? m.quickAddCollectionId;
         if (!(!e || !m.activeTab)) try {
-            await qe(e, {
+            let added = await qe(e, {
                 url: m.activeTab.url,
                 title: m.activeTab.title,
                 faviconUrl: m.activeTab.faviconUrl
-            }), F.show(n("toastItemAdded"), "success")
+            });
+            F.show(n("toastItemAddedTo", {
+                name: it(e)?.name ?? ""
+            }), "success", {
+                label: n("undoAddAction"),
+                onClick: () => void undoAdd(e, added.id)
+            })
         } catch (o) {
             F.show(o instanceof Error ? o.message : n("toastItemAddFailed"), "error")
         }
@@ -1651,6 +1916,7 @@
         }), U();
         let [t, e, o, i] = await Promise.all([Oe(), M(), Ve(), Ft()]);
         m.collections = t, m.activeTab = o, m.shortcutHint = i;
+        void loadSyncState();
         let a = t.some(s => s.id === e.lastUsedCollectionId);
         m.quickAddCollectionId = a ? e.lastUsedCollectionId : t[0]?.id ?? null, D(), ye(s => {
             m.collections = [...s.collections], m.collections.some(p => p.id === m.quickAddCollectionId) || (m.quickAddCollectionId = m.collections[0]?.id ?? null), D()
@@ -1664,5 +1930,12 @@
             return null
         }
     }
+    // Ctrl/\u2318+K, or "/" outside a field, jumps to search on the list screen.
+    document.addEventListener("keydown", ev => {
+        let typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? ""),
+            key = (ev.key ?? "").toLowerCase(),
+            hit = key === "k" && (ev.ctrlKey || ev.metaKey) || key === "/" && !typing && !ev.ctrlKey && !ev.metaKey && !ev.altKey;
+        hit && m.screen.name === "list" && listSearchInputEl && !document.querySelector(".overlay") && (ev.preventDefault(), listSearchInputEl.focus(), listSearchInputEl.select())
+    });
     Dt();
 })();

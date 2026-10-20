@@ -1245,8 +1245,23 @@
                 l.stopPropagation(), i.onClick()
             }
         }, [v(i.iconName)])))), n("div", {
-            className: `collection-row${t.selected?" collection-row--selected":""}`
+            className: `collection-row${t.selected?" collection-row--selected":""}`,
+            dataset: {
+                tabColor: e.color
+            }
         }, r)
+    }
+
+    // Ctrl/\u2318+K, or "/" outside a field, focuses the sidebar search.
+    var searchShortcutBound = !1;
+
+    function bindSearchShortcut() {
+        searchShortcutBound || (searchShortcutBound = !0, document.addEventListener("keydown", ev => {
+            let typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? ""),
+                key = (ev.key ?? "").toLowerCase(),
+                hit = key === "k" && (ev.ctrlKey || ev.metaKey) || key === "/" && !typing && !ev.ctrlKey && !ev.metaKey && !ev.altKey;
+            hit && sidebarSearchInputEl && !document.querySelector(".overlay") && (ev.preventDefault(), sidebarSearchInputEl.focus(), sidebarSearchInputEl.select())
+        }))
     }
 
     // --- Sidebar: search + collections list --------------------------------
@@ -1272,6 +1287,7 @@
             }
         });
         e.addEventListener("input", () => t.onSearchChange(e.value)), sidebarSearchInputEl = e;
+        bindSearchShortcut();
         let o = n("div", {
             className: "options__collections",
             attrs: {
@@ -1282,7 +1298,12 @@
             className: "options__sidebar"
         }, [n("div", {
             className: "options__search"
-        }, [v("search"), e]), o, n("div", {
+        }, [v("search"), e, n("kbd", {
+            className: "options__kbd",
+            attrs: {
+                "aria-hidden": "true"
+            }
+        }, [/Mac|iPhone|iPad/.test(navigator.userAgent) ? "\u2318K" : "Ctrl K"])]), o, n("div", {
             className: "options__sidebar-footer"
         }, [n("button", {
             type: "button",

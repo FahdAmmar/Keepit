@@ -35,7 +35,7 @@
 - **Fast to save:** one click, a right-click, or `Ctrl+Shift+S`.
 - **Easy to organize:** colors, pinning, notes, drag-and-drop ordering, bulk actions.
 - **Hard to lose:** 30-day trash, automatic snapshots, JSON and bookmarks import/export, optional two-way sync with a local folder.
-- **Light on the browser:** about 113 KB zipped, 16 files, and the popup loads 4 files.
+- **Light on the browser:** about 117 KB zipped, 16 files, and the popup loads 4 files.
 
 <details>
 <summary><b>🇸🇦 نبذة بالعربية</b></summary>
@@ -93,7 +93,7 @@
 
 </div>
 
-> The screenshots use sample data. The collections sidebar is resizable; it is shown wider here so collection names are fully visible.
+> The screenshots use sample data. The collections sidebar is resizable; it is shown wider here so collection names are fully visible. All screenshots show the v2 interface.
 
 ---
 
@@ -135,6 +135,10 @@
 ### 🎨 A comfortable experience
 - Light and dark themes that follow your OS preference.
 - Arabic and English interface with full RTL/LTR support and no flicker when switching.
+- **Interface v2:** search sits on top of the popup; the save card offers one-tap chips for your two most recently used collections (plus a "more" chip with the full list); an **All / Pinned** filter, a slim colour fin on every collection row, and a sticky *New collection* button. Language, theme and refresh live in a keyboard-friendly `⋯` menu, which also shows whether local sync is healthy (a small dot on the button: green when working, amber after a failed sync).
+- **Undo after saving:** the confirmation toast carries an *Undo* button. If the page is already saved, the card shows where it lives with *Move* and *Remove* actions instead of a disabled button. Undo is still an ordinary deletion, so the page stays recoverable from the trash for 30 days.
+- `Ctrl+K` (`⌘K` on macOS) or `/` jumps to the search box in both the popup and the options page.
+- One design-token file (`shared/design-tokens.css`) drives both the popup and the options page, so colours, radii and shadows change in one place.
 
 ---
 
@@ -155,7 +159,7 @@ No frontend framework: plain modern JavaScript and the platform's own APIs keep 
 
 ### Lightweight by design
 
-- The `npm run build` package is **about 113 KB zipped (16 files)**; the build fails if it grows past its size budget.
+- The `npm run build` package is **about 117 KB zipped (16 files)**; the build fails if it grows past its size budget.
 - Each page loads **4 files** (HTML, `early.js`, `app.js`, `app.css`); the service worker is a single file.
 - Site icons are read from Chrome's local favicon cache instead of being requested from every saved site.
 - The sync alarm exists only while local sync is enabled, and the hidden sync document is closed as soon as its work is done.
@@ -211,7 +215,7 @@ npm run ci                 # everything above, in order; same as .github/workflo
 
 Type-checking uses a gradual-typing config (`noImplicitAny: false`). It still catches real type mismatches and documents the shape of every `chrome.storage.local.get()` read in `types.d.ts`.
 
-`background/index.js`, `popup/main.js`, and `options/main.js` are esbuild output, so they are excluded from type-checking and tests. Every feature added after v1.5.0 is a separate module instead of an edit to those files (see [`local-sync/README.md`](local-sync/README.md)).
+`background/index.js`, `popup/main.js`, and `options/main.js` are esbuild output (the original sources are not in this repository), so they are excluded from type-checking. Every feature added after v1.5.0 is a separate module instead of an edit to those files (see [`local-sync/README.md`](local-sync/README.md)). The v2 interface redesign is the exception: it edited `popup/main.js` directly (header menu, save chips, saved state, undo toast, sync status, collection rows, All / Pinned filter, footer) and added a `data-tab-color` attribute plus the search shortcut in `options/main.js`. `popup/popup-ui.test.js` and `trash/undo-toast.test.js` cover those changes.
 
 ### 📁 Project structure
 
@@ -220,7 +224,7 @@ keepit/
 ├── manifest.json            # Extension configuration and permissions
 ├── background/              # Service worker: service-worker.js (entry), index.js (core),
 │                            #   plus local-sync-sw/, trash-sw/, snapshots-sw/ features
-├── popup/                   # Popup window (quick save)
+├── popup/                   # Popup window (quick save); redesign.css holds the v2 layout
 ├── options/                 # Options page (collections + sync / trash / backups / bookmarks panels)
 ├── offscreen/               # Hidden document used for sync file operations
 ├── quick-add-preview/       # Saved-sites list under the popup's quick-add card
@@ -229,7 +233,7 @@ keepit/
 ├── snapshots/               # Automatic backups store and i18n
 ├── bookmarks-bridge/        # Chrome bookmarks and Netscape HTML import/export
 ├── item-manager/            # Multi-select, bulk actions, reorder
-├── shared/                  # Theme, locale, de-duplication, dialogs, i18n engine, utilities
+├── shared/                  # Theme, locale, design tokens, de-duplication, dialogs, i18n engine, utilities
 ├── icons/                   # Extension icons
 ├── scripts/                 # build.js, validate-manifest.js, check-integrity.js
 ├── docs/images/             # README screenshots (not shipped in the package)

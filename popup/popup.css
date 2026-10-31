@@ -1,0 +1,74 @@
+/* Popup: fixed 384 x 560 window. The header, search and footer stay put; only .view scrolls.
+   Never size anything here from the viewport (vw, width media queries): Chrome sizes the popup
+   window from its content, so a viewport-based rule shrinks the window to a sliver. */
+
+html, body { width: 384px; height: 560px; overflow: hidden; }
+#app { display: flex; flex-direction: column; height: 100%; }
+
+.top { display: flex; align-items: center; gap: 4px; padding: 14px 14px 10px 16px; padding-inline: 16px 14px; }
+.top .brand { flex: 1; }
+.menu-anchor .status-dot { position: absolute; top: 5px; inset-inline-end: 5px; border: 2px solid var(--bg); box-sizing: content-box; }
+
+.search-row { padding: 0 16px 10px; }
+
+.view { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; padding: 2px 16px 12px; overflow-y: auto; scrollbar-width: thin; }
+.foot { padding: 10px 16px 14px; border-top: 1px solid var(--border); background: var(--bg); }
+
+/* ----- save card ----- */
+.card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--surface); box-shadow: var(--shadow-s); }
+.page { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.page .fav { width: 40px; height: 40px; border-radius: 11px; }
+.page__text { min-width: 0; }
+.page__title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; font-size: 14.5px; }
+.page__host { font-size: 12.5px; color: var(--text-3); direction: ltr; text-align: start; }
+
+.chips { display: flex; gap: 8px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 8px; min-width: 0; flex: 0 1 auto; padding: 7px 12px;
+  border: 1px solid var(--border-strong); border-radius: 99px; background: transparent; font-size: 13.5px; font-weight: 600;
+}
+.chip::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--accent, var(--text-3)); flex: none; }
+.chip__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.chip--more { border-style: dashed; color: var(--text-2); flex: none; }
+.chip--more::before { display: none; }
+.chip[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.chip:hover { background: var(--hover); }
+
+.card > .btn--primary { min-height: 44px; font-size: 15px; }
+
+.saved { display: grid; gap: 10px; }
+.saved__line { display: flex; align-items: center; gap: 8px; color: var(--success); font-weight: 700; }
+.saved__actions { display: flex; gap: 8px; }
+
+/* ----- collections list ----- */
+.section-head { display: flex; align-items: center; }
+.rows { display: grid; gap: 4px; }
+.row { position: relative; display: flex; align-items: center; border-radius: var(--radius-m); }
+.row::before { content: ""; position: absolute; inset-block: 10px; inset-inline-start: 0; width: 3px; border-radius: 3px; background: var(--accent); }
+.row:hover { background: var(--hover); }
+.row__main {
+  display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; padding: 8px 4px 8px 12px; padding-inline: 14px 4px;
+  border: 0; border-radius: var(--radius-m); background: transparent; text-align: start;
+}
+.row__main > svg:last-child { margin-inline-start: auto; color: var(--text-3); }
+.row__text { display: grid; min-width: 0; }
+.row__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.row__meta { font-size: 12.5px; color: var(--text-2); }
+.row .pin { margin-inline-end: 6px; }
+.row .pin:not([aria-pressed="true"]) { opacity: .6; }
+
+/* ----- one collection ----- */
+.detail-head { display: flex; align-items: center; gap: 8px; }
+.detail-head__text { flex: 1; min-width: 0; }
+.detail-head__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; font-size: 16px; }
+.detail-head__meta { font-size: 12.5px; color: var(--text-2); }
+.sites { display: grid; gap: 2px; }
+.site { position: relative; display: flex; align-items: center; border-radius: var(--radius-m); }
+.site:hover, .site:focus-within { background: var(--hover); }
+.site__link { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; padding: 8px; border-radius: var(--radius-m); }
+.site__text { display: grid; min-width: 0; }
+.site__title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.site__host { font-size: 12.5px; color: var(--text-3); direction: ltr; text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.site__tools { display: none; gap: 0; padding-inline-end: 4px; }
+.site:hover .site__tools, .site:focus-within .site__tools { display: flex; }
+

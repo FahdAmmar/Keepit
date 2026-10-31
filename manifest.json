@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "name": "Keepit",
-  "version": "1.17.1",
-  "description": "Save favorite sites into color-coded collections. Local only: no account, no server.",
-  "minimum_chrome_version": "116",
+  "version": "2.2.0",
+  "description": "Save sites into color-coded collections kept in one JSON file on your computer. No account, no server, live across browsers.",
+  "minimum_chrome_version": "123",
   "icons": {
     "16": "icons/icon16.png",
     "32": "icons/icon32.png",
@@ -21,22 +21,14 @@
     }
   },
   "background": {
-    "service_worker": "background/service-worker.js"
+    "service_worker": "background.js",
+    "type": "module"
   },
   "options_ui": {
-    "page": "options/index.html",
+    "page": "manager/index.html",
     "open_in_tab": true
   },
-  "permissions": [
-    "storage",
-    "alarms",
-    "offscreen",
-    "contextMenus",
-    "bookmarks",
-    "activeTab",
-    "favicon"
-  ],
-  "host_permissions": [],
+  "permissions": ["storage", "contextMenus", "activeTab", "favicon", "offscreen"],
   "commands": {
     "save-current-tab": {
       "suggested_key": {
@@ -47,6 +39,6 @@
     }
   },
   "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';"
+    "extension_pages": "script-src 'self'; object-src 'self'; base-uri 'none'; form-action 'none';"
   }
 }

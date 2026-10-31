@@ -1,27 +1,10 @@
 {
   "name": "keepit",
-  "version": "1.17.1",
+  "version": "2.2.0",
   "private": true,
   "type": "module",
-  "description": "Keepit browser extension: source tree plus dev tooling (tests, type-check, lean build).",
+  "description": "Keepit browser extension. No dependencies and no build step: the folder itself is the extension.",
   "scripts": {
-    "check-integrity": "node scripts/check-integrity.js",
-    "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "test:coverage": "vitest run --coverage",
-    "validate-manifest": "node scripts/validate-manifest.js",
-    "ci": "npm run check-integrity && npm run typecheck && npm run validate-manifest && npm run test && npm run build && node scripts/validate-manifest.js dist/extension",
-    "build": "node scripts/build.js"
-  },
-  "devDependencies": {
-    "@types/chrome": "^0.1.0",
-    "@types/wicg-file-system-access": "^2023.10.5",
-    "@vitest/coverage-v8": "^3.2.4",
-    "esbuild": "^0.28.2",
-    "fflate": "^0.8.3",
-    "jsdom": "^26.1.0",
-    "postcss": "^8.5.29",
-    "typescript": "^5.9.2",
-    "vitest": "^3.2.4"
+    "test": "node --test"
   }
 }

@@ -1,0 +1,22 @@
+body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font); }
+
+.topbar { display: flex; align-items: center; gap: 12px; padding: 10px 20px; border-bottom: 1px solid var(--border); background: var(--surface); }
+.brand { display: flex; align-items: center; gap: 10px; margin-inline-end: auto; font-weight: 700; }
+.brand img { width: 28px; height: 28px; }
+.brand span { font-size: 19px; }
+
+.page { display: grid; gap: 16px; max-width: 720px; margin: 0 auto; padding: 24px 20px 56px; }
+.card { display: grid; gap: 14px; padding: 20px; border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--surface); }
+.card__title { margin: 0; font-size: 17px; }
+
+.filecard { display: flex; align-items: center; gap: 14px; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--surface-2); }
+.filecard__icon { display: grid; place-items: center; width: 46px; height: 46px; flex: none; border-radius: 13px; background: var(--primary-tint); color: var(--primary); }
+.filecard__text { display: grid; gap: 4px; min-width: 0; }
+.filecard__text strong { overflow: hidden; text-overflow: ellipsis; }
+.filecard__text small { color: var(--text-2); overflow-wrap: anywhere; }
+
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.switch { display: flex; align-items: center; gap: 10px; font-weight: 600; cursor: pointer; }
+.switch input { width: 18px; height: 18px; accent-color: var(--primary); }
+.danger-zone { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding-top: 12px; border-top: 1px solid var(--border); }
+.danger-zone small { color: var(--text-2); }

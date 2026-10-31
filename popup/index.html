@@ -1,34 +1,16 @@
 <!doctype html>
-<html lang="ar" dir="rtl">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
     <title>Keepit</title>
-    <!-- External scripts only: Manifest V3 CSP blocks inline scripts. -->
-    <script src="../shared/theme-init.js"></script>
-    <script src="../shared/dedup.js"></script>
-    <script src="../shared/dir-switch.js"></script>
-    <link rel="stylesheet" href="./main.css" />
-    <link rel="stylesheet" href="../trash/undo-toast.css" />
-    <link rel="stylesheet" href="../quick-add-preview/quick-add-preview.css" />
-    <link rel="stylesheet" href="../shared/collection-reorder.css" />
-    <link rel="stylesheet" href="../shared/collection-view.css" />
-    <link rel="stylesheet" href="../shared/soft-emerald.css" />
-    <link rel="stylesheet" href="../shared/collection-appearance.css" />
-    <link rel="stylesheet" href="../shared/design-tokens.css" />
-    <!-- ux-polish.css: layout guards for the fixed 384x560 popup. redesign.css loads after it and refines them. -->
-    <link rel="stylesheet" href="./ux-polish.css" />
-    <link rel="stylesheet" href="./redesign.css" />
+    <script src="../core/boot.js"></script>
+    <link rel="stylesheet" href="../core/ui.css" />
+    <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
     <div id="app"></div>
-    <script src="./main.js"></script>
-    <script type="module" src="./local-sync-init.js"></script>
-    <script type="module" src="../shared/collection-appearance.js"></script>
-    <script type="module" src="../shared/collection-reorder.js"></script>
-    <script type="module" src="../shared/collection-view-ui.js"></script>
-    <script type="module" src="../trash/undo-toast.js"></script>
-    <script type="module" src="../quick-add-preview/index.js"></script>
+    <script type="module" src="popup.js"></script>
   </body>
 </html>

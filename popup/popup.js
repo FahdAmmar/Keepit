@@ -5,8 +5,8 @@ import { chooseCollectionDialog, collectionDialog, moveItemDialog, preferenceCon
 import { countLabel, t } from '../core/i18n.js';
 import { locateUrl, searchData, sortCollections, isHttpUrl, hostOf } from '../core/model.js';
 import { loadRecent, pushRecent } from '../core/prefs.js';
-import { createRefreshButton, createSaveButton } from '../core/file-buttons.js';
-import { colorTile, errorMessage, h, icon, popover, siteIcon, toast } from '../core/ui.js';
+import { createSaveButton, runRefresh } from '../core/file-buttons.js';
+import { colorTile, copyText, debounce, errorMessage, h, icon, joinNames, popover, siteIcon, toast } from '../core/ui.js';
 
 const state = {
   view: 'home', // home | collection
@@ -19,9 +19,11 @@ const state = {
   recent: [],
   waitingForPrompt: false,
   pending: 0,
+  badgeCleared: false, // the toolbar badge is cleared once per opening, not on every redraw
 };
 
 const els = {};
+const SHORTCUT = /mac/i.test(navigator.platform) ? '⌘⇧S' : 'Ctrl+Shift+S';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -69,13 +71,12 @@ function mountShell() {
 
   // After a refresh or save, the "waiting" counter (queued saves) is recounted so the toolbar badge can clear.
   const afterFileAction = async () => { state.pending = await store.pendingCount(); render(); };
-  els.refresh = createRefreshButton({ onDone: afterFileAction });
   els.save = createSaveButton({ onDone: afterFileAction });
 
   els.search = h('input', {
     class: 'input', type: 'search', id: 'search', value: state.query, autocomplete: 'off',
     placeholder: t('search.placeholder'), 'aria-label': t('search.placeholder'),
-    onInput: (event) => { state.query = event.target.value; render(); },
+    onInput: debounce((event) => { state.query = event.target.value; render(); }, 120),
     onKeydown: (event) => {
       if (event.key === 'Escape' && state.query) { state.query = ''; els.search.value = ''; render(); event.stopPropagation(); }
     },
@@ -91,7 +92,6 @@ function mountShell() {
   app.replaceChildren(
     h('header', { class: 'top' },
       h('div', { class: 'brand' }, h('img', { src: '../icons/icon48.png', alt: '' }), 'Keepit'),
-      els.refresh,
       els.save,
       h('button', { type: 'button', class: 'icon-btn', 'aria-label': t('menu.manager'), title: t('menu.manager'), onClick: () => chrome.runtime.openOptionsPage().then(() => window.close()) }, icon('external')),
       h('div', { class: 'menu-anchor' }, els.menuButton)),
@@ -108,6 +108,7 @@ function openMenu() {
     h('div', { class: 'menu__sep' }),
     item('external', t('menu.manager'), () => chrome.runtime.openOptionsPage().then(() => window.close())),
     item('file', t('menu.file'), () => openPage('#file')),
+    store.fileName ? item('refresh', t('file.refresh'), async () => { await runRefresh(); state.pending = await store.pendingCount(); render(); }) : null,
     item('settings', t('menu.settings'), () => chrome.tabs.create({ url: chrome.runtime.getURL('settings/index.html') }).then(() => window.close())),
     h('div', { class: 'menu__sep' }),
     ...preferenceControls());
@@ -122,7 +123,7 @@ function openMenu() {
 function render() {
   const { state: dotState } = statusInfo();
   els.dot.dataset.state = dotState;
-  els.refresh.hidden = els.save.hidden = !store.fileName; // nothing to refresh or save until a file is chosen
+  els.save.hidden = !store.fileName; // nothing to save until a file is chosen
 
   const ready = store.status === 'ready';
   els.searchRow.hidden = !ready || !store.data.collections.length;
@@ -132,7 +133,10 @@ function render() {
   els.view.replaceChildren(...buildView().filter(Boolean));
   els.view.scrollTop = scroll;
 
-  if (ready && !state.pending) chrome.action.setBadgeText({ text: '' }).catch(() => {});
+  if (ready && !state.pending && !state.badgeCleared) {
+    state.badgeCleared = true;
+    chrome.action.setBadgeText({ text: '' }).catch(() => {});
+  }
 }
 
 function buildView() {
@@ -151,12 +155,13 @@ function buildView() {
 
 // ----- states that need the user ------------------------------------------------
 
-function stateCard({ tone, art, title, text, note, actions }) {
+function stateCard({ tone, art, title, text, note, detail, actions }) {
   return h('section', { class: 'state', dataset: { tone } },
     h('div', { class: 'state__art' }, icon(art, 28)),
     h('h2', { class: 'state__title' }, title),
     h('p', { class: 'state__text' }, text),
     note ? h('p', { class: 'state__note' }, note) : null,
+    detail ? h('p', { class: 'state__detail' }, detail) : null,
     h('div', { class: 'state__actions' }, ...actions));
 }
 
@@ -172,9 +177,10 @@ function lockedState() {
   return stateCard({
     tone: 'warning', art: 'lock', title: t('locked.title'), text: t('locked.text', { file: store.fileName }),
     note: state.pending ? t('locked.pending', { n: state.pending }) : (state.waitingForPrompt ? t('locked.waiting') : ''),
+    detail: t('locked.scope'),
     actions: [
-      h('button', { type: 'button', class: 'btn btn--primary', disabled: state.waitingForPrompt, onClick: grantAccess }, icon('check', 16), t('locked.grant')),
-      h('button', { type: 'button', class: 'btn btn--ghost btn--small', onClick: () => openPage('#file') }, t('locked.fallback')),
+      h('button', { type: 'button', class: 'btn btn--primary', onClick: () => openPage('#file') }, icon('external', 16), t('locked.openFull')),
+      h('button', { type: 'button', class: 'btn btn--ghost btn--small', disabled: state.waitingForPrompt, onClick: grantAccess }, icon('check', 16), t('locked.grant')),
     ],
   });
 }
@@ -239,7 +245,14 @@ function tab(name, label, count) {
     label, h('small', null, count));
 }
 
+function copyCollectionUrls(collection) {
+  return run(async () => {
+    await copyText(collection.items.map((item) => item.url).filter(isHttpUrl).join('\n'));
+    toast(t('collection.copyUrls'));
+  });
+}
 function collectionRow(collection) {
+  const copyLabel = t('collection.copyUrls');
   return h('li', { class: 'row', dataset: { color: collection.color } },
     h('button', { type: 'button', class: 'row__main', onClick: () => { state.view = 'collection'; state.collectionId = collection.id; render(); } },
       colorTile(collection.color),
@@ -247,6 +260,7 @@ function collectionRow(collection) {
         h('strong', { class: 'row__name', dir: 'auto' }, collection.name),
         h('span', { class: 'row__meta' }, countLabel(collection.items.length))),
       icon('chevron', 16)),
+    h('button', { type: 'button', class: 'icon-btn row__copy', disabled: !collection.items.length, 'aria-label': copyLabel, title: copyLabel, onClick: () => copyCollectionUrls(collection) }, icon('copy', 16)),
     pinButton(collection));
 }
 
@@ -282,7 +296,7 @@ function saveCard() {
   if (here) {
     return h('section', { class: 'card', dataset: { color: target.color } }, header,
       h('div', { class: 'saved' },
-        h('div', { class: 'saved__line' }, icon('check', 18), t('save.savedIn', { name: target.name })),
+        h('div', { class: 'saved__line' }, icon('check', 18), h('span', { class: 'saved__text', dir: 'auto' }, t('save.savedIn', { name: target.name }))),
         h('div', { class: 'saved__actions' },
           h('button', { type: 'button', class: 'btn btn--small', onClick: () => moveItemDialog({ collectionId: target.id, item: here.item, onDone: (to) => toast(t('toast.moved', { name: collectionById(to)?.name ?? '' })) }) }, icon('move', 14), t('move')),
           h('button', { type: 'button', class: 'btn btn--small btn--danger', onClick: () => removeItem(target.id, here.item.id) }, icon('trash', 14), t('remove'))),
@@ -291,9 +305,9 @@ function saveCard() {
 
   return h('section', { class: 'card', dataset: { color: target?.color } }, header,
     chipsRow(target),
-    h('button', { type: 'button', class: 'btn btn--primary btn--block', onClick: () => saveCurrent(target) },
-      icon('plus', 16), t('save'), h('kbd', null, 'Ctrl+Shift+S')),
-    elsewhere.length ? h('p', { class: 'hint' }, t('save.alsoIn', { name: elsewhere.map((p) => p.collection.name).join('، ') })) : null);
+    h('button', { type: 'button', class: 'btn btn--primary btn--block', title: `${t('save.to', { name: target.name })} (${SHORTCUT})`, onClick: () => saveCurrent(target) },
+      icon('plus', 16), h('span', { dir: 'auto' }, t('save.to', { name: target.name }))),
+    elsewhere.length ? h('p', { class: 'hint' }, t('save.alsoIn', { name: joinNames(elsewhere.map((p) => p.collection.name)) })) : null);
 }
 
 function chipsRow(target) {
@@ -349,6 +363,7 @@ function collectionDetail(collection) {
     h('div', { class: 'detail-head__text' },
       h('div', { class: 'detail-head__name', dir: 'auto' }, collection.name),
       h('div', { class: 'detail-head__meta' }, countLabel(collection.items.length))),
+    h('button', { type: 'button', class: 'icon-btn', disabled: !collection.items.length, 'aria-label': t('collection.copyUrls'), title: t('collection.copyUrls'), onClick: () => copyCollectionUrls(collection) }, icon('copy', 16)),
     pinButton(collection),
     h('button', { type: 'button', class: 'icon-btn', 'aria-label': t('collection.edit'), title: t('collection.edit'), onClick: () => collectionDialog({ collection }) }, icon('edit', 16)),
     h('button', { type: 'button', class: 'icon-btn icon-btn--danger', 'aria-label': t('collection.delete'), title: t('collection.delete'), onClick: () => deleteCollection(collection) }, icon('trash', 16)));

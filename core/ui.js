@@ -65,24 +65,49 @@ export function colorPicker(selected, onPick) {
 }
 
 // ---------------------------------------------------------------------------
-// Site icons: Chrome's local favicon cache (no request is sent to the saved site)
+// Site icons. By default every site gets a coloured letter (no permission, no requests, no memory).
+// When the person turns on "Show site icons" the optional `favicon` permission is granted and the browser's
+// own local icon cache is used on top of the letter. No request is ever sent to a saved site.
 // ---------------------------------------------------------------------------
+
+let showBrowserIcons = false;
+
+/** Called by the pages once they know whether the optional `favicon` permission is granted. */
+export const setBrowserIcons = (enabled) => { showBrowserIcons = Boolean(enabled); };
+
+const failedFavicons = new Set();
+const isDataImage = (value) => typeof value === 'string' && value.startsWith('data:image/');
 
 export function siteIcon(item, size = 32) {
   const host = hostOf(item.url) || '?';
-  const letter = h('span', { class: 'fav__letter', dataset: { hue: String(hueOf(host)) }, style: `--hue:${hueOf(host)}` }, host[0].toUpperCase());
+  const hue = hueOf(host);
+  const letter = h('span', { class: 'fav__letter', style: `--hue:${hue}` }, host[0].toUpperCase());
   const wrap = h('span', { class: 'fav', 'aria-hidden': 'true' }, letter);
   if (!isHttpUrl(item.url)) return wrap;
+
+  // An icon stored inline by an older version needs no permission (data: only, so nothing is fetched).
+  const inline = isDataImage(item.faviconUrl) ? item.faviconUrl : '';
+  if (!showBrowserIcons) {
+    if (inline) wrap.append(h('img', { src: inline, alt: '', width: 20, height: 20, decoding: 'async' }));
+    return wrap;
+  }
+
+  // Re-rendering a long list must not keep asking the browser for icons it does not have.
+  const faviconKey = `${host}|${size}`;
+  if (failedFavicons.has(faviconKey)) {
+    if (inline) wrap.append(h('img', { src: inline, alt: '', width: 20, height: 20, decoding: 'async' }));
+    return wrap;
+  }
 
   const src = new URL(chrome.runtime.getURL('/_favicon/'));
   src.searchParams.set('pageUrl', item.url);
   src.searchParams.set('size', String(size));
   const img = h('img', { src: src.toString(), alt: '', width: 20, height: 20, loading: 'lazy', decoding: 'async' });
   img.addEventListener('error', () => {
-    // Fall back to an icon stored inline in the file (data: only, so nothing is fetched), else the letter tile.
-    if (typeof item.faviconUrl === 'string' && item.faviconUrl.startsWith('data:image/') && img.src !== item.faviconUrl) img.src = item.faviconUrl;
+    failedFavicons.add(faviconKey);
+    if (inline && img.src !== inline) img.src = inline;
     else img.remove();
-  }, { once: false });
+  });
   wrap.append(img);
   return wrap;
 }
@@ -182,6 +207,11 @@ export function errorMessage(error) {
   return text === key ? t('err.IO') : text;
 }
 
+/** "A, B and C" in the current language (the old code always joined with an Arabic comma). */
+export function joinNames(names) {
+  return new Intl.ListFormat(getLocale(), { style: 'narrow', type: 'conjunction' }).format(names);
+}
+
 export function formatTime(timestamp) {
   return new Date(timestamp).toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit' });
 }
@@ -208,6 +238,34 @@ export function downloadJson(filename, text) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
+/** Copies text reliably from popup and full-page extension contexts. */
+export async function copyText(text) {
+  // Clipboard API is preferred, but permissions can still reject it in a popup.
+  try {
+    if (typeof navigator.clipboard?.writeText === 'function') {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+  } catch {
+    // Continue with the synchronous fallback while the click activation is still usable.
+  }
+  const area = document.createElement('textarea');
+  area.value = text;
+  area.setAttribute('readonly', '');
+  area.setAttribute('aria-hidden', 'true');
+  area.style.cssText = 'position:fixed;top:0;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none;';
+  document.body.append(area);
+  area.focus({ preventScroll: true });
+  area.select();
+  area.setSelectionRange(0, area.value.length);
+  let copied = false;
+  try {
+    copied = document.execCommand('copy');
+  } finally {
+    area.remove();
+  }
+  if (!copied) throw new Error('Clipboard unavailable');
+}
 export const isAbort = (error) => error?.name === 'AbortError';
 
 export function canPickFiles() {

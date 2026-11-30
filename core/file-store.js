@@ -7,12 +7,14 @@
 //    browser a moment ago are never overwritten with stale data.
 //  * Writes inside one browser are serialised with a Web Lock; across browsers the read-back
 //    check detects a lost race and the (idempotent) operation is simply applied again.
-//  * Live updates: while a Keepit page is visible it checks the file's size + modified time twice
-//    a second. Nothing runs when no page is open (the service worker only reacts to events).
+//  * Live updates: while a Keepit page is visible it checks the file's size + modified time every
+//    10 seconds, with immediate checks on focus/return. Nothing runs when no page is open.
 
 import { KeepitError, LIMITS, OPS, bodyKey, emptyData, newId, parseFile, serialize } from './model.js';
 
-export const POLL_MS = 500;
+// File Access API has no external-change event. Keep live updates, but avoid waking
+// the page twice a second; visibility/focus events still provide an immediate check.
+export const POLL_MS = 10000;
 const MAX_TRIES = 4;
 const REPLAY_WINDOW_MS = 20_000; // how long a saved change is double-checked against overwrites by another browser
 const LOCK_NAME = 'keepit-file-write';
@@ -335,14 +337,36 @@ export class FileStore {
   /** Call from a page: starts checking the file while the page is visible. */
   startLive() {
     if (this.liveCleanup) return;
-    const check = () => { if (!document.hidden) this.refresh(); };
-    this.timer = setInterval(check, POLL_MS);
-    document.addEventListener('visibilitychange', check);
-    window.addEventListener('focus', check);
+    let stopped = false;
+    const schedule = () => {
+      if (stopped || document.hidden) return;
+      clearTimeout(this.timer);
+      this.timer = setTimeout(check, POLL_MS);
+    };
+    const check = () => {
+      if (stopped || document.hidden) return;
+      void this.refresh();
+      schedule();
+    };
+    const onVisibility = () => {
+      clearTimeout(this.timer);
+      this.timer = null;
+      if (!document.hidden) check();
+    };
+    const onFocus = () => {
+      if (!document.hidden) {
+        void this.refresh();
+        schedule();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('focus', onFocus);
+    check();
     this.liveCleanup = () => {
-      clearInterval(this.timer);
-      document.removeEventListener('visibilitychange', check);
-      window.removeEventListener('focus', check);
+      stopped = true;
+      clearTimeout(this.timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('focus', onFocus);
     };
   }
 

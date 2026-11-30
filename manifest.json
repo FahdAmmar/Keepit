@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Keepit",
-  "version": "2.2.0",
-  "description": "Save sites into color-coded collections kept in one JSON file on your computer. No account, no server, live across browsers.",
+  "version": "2.3.0",
+  "description": "Save sites into color-coded collections kept in one JSON file on your computer. No account, no server, no website access.",
   "minimum_chrome_version": "123",
   "icons": {
     "16": "icons/icon16.png",
@@ -28,7 +28,15 @@
     "page": "manager/index.html",
     "open_in_tab": true
   },
-  "permissions": ["storage", "contextMenus", "activeTab", "favicon", "offscreen"],
+  "permissions": [
+    "storage",
+    "contextMenus",
+    "activeTab"
+  ],
+  "optional_permissions": [
+    "favicon",
+    "offscreen"
+  ],
   "commands": {
     "save-current-tab": {
       "suggested_key": {

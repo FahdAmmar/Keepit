@@ -1,6 +1,6 @@
 {
   "name": "keepit",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "private": true,
   "type": "module",
   "description": "Keepit browser extension. No dependencies and no build step: the folder itself is the extension.",

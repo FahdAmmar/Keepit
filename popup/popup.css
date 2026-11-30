@@ -1,74 +1,118 @@
-/* Popup: fixed 384 x 560 window. The header, search and footer stay put; only .view scrolls.
-   Never size anything here from the viewport (vw, width media queries): Chrome sizes the popup
-   window from its content, so a viewport-based rule shrinks the window to a sliver. */
+/* Popup layout. Keep the extension popup independent from viewport sizing so Chrome can measure it reliably
+   (tests/popup-layout.test.js guards this: no viewport units, no width media queries). */
+html, body {
+  width: 384px;
+  height: 560px;
+  min-width: 384px;
+  min-height: 560px;
+  overflow: hidden;
+}
 
-html, body { width: 384px; height: 560px; overflow: hidden; }
-#app { display: flex; flex-direction: column; height: 100%; }
+body { display: flex; flex-direction: column; }
+#app { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 
-.top { display: flex; align-items: center; gap: 4px; padding: 14px 14px 10px 16px; padding-inline: 16px 14px; }
-.top .brand { flex: 1; }
-.menu-anchor .status-dot { position: absolute; top: 5px; inset-inline-end: 5px; border: 2px solid var(--bg); box-sizing: content-box; }
+.top {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 54px;
+  padding: 8px 10px 8px 14px;
+  padding-inline: 14px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.brand { min-width: 0; margin-inline-end: auto; font-size: 17px; }
+.brand img { width: 28px; height: 28px; }
+.menu-anchor { position: relative; }
+.status-dot { position: absolute; inset-block-start: 5px; inset-inline-end: 5px; width: 9px; height: 9px; border: 2px solid var(--surface); box-sizing: content-box; }
 
-.search-row { padding: 0 16px 10px; }
+.search-row { padding: 10px 12px 0; background: var(--surface); }
+.search-row[hidden] { display: none; }
+.search-row .search { background: var(--surface-2); border-color: transparent; }
+.search-row .search:focus-within { background: var(--surface); border-color: var(--blue); }
 
-.view { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; padding: 2px 16px 12px; overflow-y: auto; scrollbar-width: thin; }
-.foot { padding: 10px 16px 14px; border-top: 1px solid var(--border); background: var(--bg); }
+.view { flex: 1; min-height: 0; padding: 12px; overflow-y: auto; scrollbar-width: thin; }
+.foot { padding: 10px 12px 12px; border-top: 1px solid var(--border); background: var(--surface); }
 
-/* ----- save card ----- */
-.card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--surface); box-shadow: var(--shadow-s); }
+/* ----- the page being saved: the popup's main job ----- */
+.card {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-l);
+  background: var(--surface);
+}
+.card[data-color] { border-inline-start: 4px solid var(--accent); }
+.card + .card { margin-top: 10px; }
 .page { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.page .fav { width: 40px; height: 40px; border-radius: 11px; }
-.page__text { min-width: 0; }
-.page__title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; font-size: 14.5px; }
-.page__host { font-size: 12.5px; color: var(--text-3); direction: ltr; text-align: start; }
-
-.chips { display: flex; gap: 8px; }
-.chip {
-  display: inline-flex; align-items: center; gap: 8px; min-width: 0; flex: 0 1 auto; padding: 7px 12px;
-  border: 1px solid var(--border-strong); border-radius: 99px; background: transparent; font-size: 13.5px; font-weight: 600;
-}
-.chip::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--accent, var(--text-3)); flex: none; }
-.chip__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.chip--more { border-style: dashed; color: var(--text-2); flex: none; }
-.chip--more::before { display: none; }
-.chip[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
-.chip:hover { background: var(--hover); }
-
-.card > .btn--primary { min-height: 44px; font-size: 15px; }
-
+.page__text { display: grid; gap: 1px; min-width: 0; }
+.page__title, .page__host { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.page__title { font-weight: 700; }
+.page__host { direction: ltr; text-align: start; color: var(--text-3); font-size: 12px; }
 .saved { display: grid; gap: 10px; }
-.saved__line { display: flex; align-items: center; gap: 8px; color: var(--success); font-weight: 700; }
-.saved__actions { display: flex; gap: 8px; }
-
-/* ----- collections list ----- */
-.section-head { display: flex; align-items: center; }
-.rows { display: grid; gap: 4px; }
-.row { position: relative; display: flex; align-items: center; border-radius: var(--radius-m); }
-.row::before { content: ""; position: absolute; inset-block: 10px; inset-inline-start: 0; width: 3px; border-radius: 3px; background: var(--accent); }
-.row:hover { background: var(--hover); }
-.row__main {
-  display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; padding: 8px 4px 8px 12px; padding-inline: 14px 4px;
-  border: 0; border-radius: var(--radius-m); background: transparent; text-align: start;
+.saved__line { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+.saved__line svg { color: var(--success); }
+/* The "kept" moment: a highlighter sweep behind the words. It answers the click once and never loops. */
+.saved__text {
+  background: linear-gradient(transparent 55%, var(--marker) 55% 92%, transparent 92%) no-repeat left center / 0% 100%;
+  animation: sweep .4s ease-out .05s forwards;
 }
-.row__main > svg:last-child { margin-inline-start: auto; color: var(--text-3); }
-.row__text { display: grid; min-width: 0; }
-.row__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
-.row__meta { font-size: 12.5px; color: var(--text-2); }
-.row .pin { margin-inline-end: 6px; }
-.row .pin:not([aria-pressed="true"]) { opacity: .6; }
+.saved__text:dir(rtl) { background-position: right center; }
+@keyframes sweep { to { background-size: 100% 100%; } }
+.saved__actions, .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.chip {
+  max-width: 150px;
+  min-height: 30px;
+  padding: 4px 11px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: 99px;
+  background: transparent;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.chip::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-inline-end: 7px; border-radius: 50%; background: var(--accent, var(--text-3)); }
+.chip:hover { background: var(--hover); }
+.chip[aria-pressed="true"] { border-color: var(--accent, var(--blue)); background: color-mix(in srgb, var(--accent, var(--blue)) 14%, transparent); font-weight: 700; }
+.chip--more { color: var(--text-2); }
+.chip--more::before { display: none; }
 
-/* ----- one collection ----- */
-.detail-head { display: flex; align-items: center; gap: 8px; }
+/* ----- collections ----- */
+.section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 14px 0 8px; }
+.tabs { gap: 2px; }
+.tab { padding: 4px 11px; font-size: 12.5px; }
+.rows, .sites { display: grid; gap: 2px; }
+.row, .site { display: flex; align-items: center; gap: 2px; min-width: 0; border-radius: var(--radius-m); transition: background-color .12s; }
+.row { border-inline-start: 3px solid var(--accent); border-start-start-radius: 4px; border-end-start-radius: 4px; }
+.row:hover, .row:focus-within, .site:hover, .site:focus-within { background: var(--hover); }
+.row__main { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; padding: 7px 8px; border: 0; border-radius: var(--radius-m); background: transparent; text-align: start; }
+.row__text { display: grid; flex: 1; min-width: 0; }
+.row__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.row__meta { color: var(--text-3); font-size: 12px; }
+.row .icon-btn { width: 30px; height: 30px; }
+/* Row actions stay out of the way until you point at, or tab into, the row. A pinned row keeps its pin visible. */
+.row__copy, .row .pin:not([aria-pressed="true"]) { opacity: 0; }
+.row:hover .row__copy, .row:focus-within .row__copy, .row:hover .pin, .row:focus-within .pin { opacity: 1; }
+.row__copy:disabled { opacity: 0 !important; }
+
+.detail-head { display: flex; align-items: center; gap: 8px; min-width: 0; margin-bottom: 10px; }
 .detail-head__text { flex: 1; min-width: 0; }
-.detail-head__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; font-size: 16px; }
-.detail-head__meta { font-size: 12.5px; color: var(--text-2); }
-.sites { display: grid; gap: 2px; }
-.site { position: relative; display: flex; align-items: center; border-radius: var(--radius-m); }
-.site:hover, .site:focus-within { background: var(--hover); }
-.site__link { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; padding: 8px; border-radius: var(--radius-m); }
+.detail-head__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; font-weight: 800; }
+.detail-head__meta { color: var(--text-2); font-size: 12px; }
+.detail-head > .icon-btn { flex: none; }
+
+.site__link { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; padding: 7px 8px; border-radius: var(--radius-m); }
 .site__text { display: grid; min-width: 0; }
 .site__title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .site__host { font-size: 12.5px; color: var(--text-3); direction: ltr; text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .site__tools { display: none; gap: 0; padding-inline-end: 4px; }
 .site:hover .site__tools, .site:focus-within .site__tools { display: flex; }
 
+@media (hover: none) {
+  .site__tools { display: flex; }
+  .row__copy, .row .pin { opacity: 1; }
+}

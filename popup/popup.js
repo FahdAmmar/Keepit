@@ -4,6 +4,8 @@ import { start, statusInfo, store } from '../core/app.js';
 import { chooseCollectionDialog, collectionDialog, moveItemDialog, preferenceControls } from '../core/dialogs.js';
 import { countLabel, t } from '../core/i18n.js';
 import { locateUrl, searchData, sortCollections, isHttpUrl, hostOf } from '../core/model.js';
+import { stepResults } from '../core/features.js';
+import { makeSortable } from '../core/sortable.js';
 import { loadRecent, pushRecent } from '../core/prefs.js';
 import { createSaveButton, runRefresh } from '../core/file-buttons.js';
 import { colorTile, copyText, debounce, errorMessage, h, icon, joinNames, popover, siteIcon, toast } from '../core/ui.js';
@@ -78,6 +80,7 @@ function mountShell() {
     placeholder: t('search.placeholder'), 'aria-label': t('search.placeholder'),
     onInput: debounce((event) => { state.query = event.target.value; render(); }, 120),
     onKeydown: (event) => {
+      stepResults(event, els.view, '.site__link');
       if (event.key === 'Escape' && state.query) { state.query = ''; els.search.value = ''; render(); event.stopPropagation(); }
     },
   });
@@ -93,10 +96,15 @@ function mountShell() {
     h('header', { class: 'top' },
       h('div', { class: 'brand' }, h('img', { src: '../icons/icon48.png', alt: '' }), 'Keepit'),
       els.save,
+      chrome.sidePanel ? h('button', { type: 'button', class: 'icon-btn', 'aria-label': t('panel.open'), title: t('panel.open'), onClick: () => chrome.sidePanel.open({ windowId }).then(() => window.close()) }, icon('folder')) : null,
       h('button', { type: 'button', class: 'icon-btn', 'aria-label': t('menu.manager'), title: t('menu.manager'), onClick: () => chrome.runtime.openOptionsPage().then(() => window.close()) }, icon('external')),
       h('div', { class: 'menu-anchor' }, els.menuButton)),
     els.searchRow, els.view, els.foot);
 }
+
+// Read ahead: opening the panel must happen directly inside the click.
+let windowId;
+chrome.windows.getCurrent().then((current) => { windowId = current.id; });
 
 function openMenu() {
   const { state: dotState, text } = statusInfo();
@@ -235,7 +243,7 @@ function homeView() {
         tab('all', t('filter.all'), all.length),
         tab('pinned', t('filter.pinned'), pinned.length))),
     shown.length
-      ? h('ul', { class: 'rows' }, ...shown.map(collectionRow))
+      ? sortableCollections(shown)
       : h('p', { class: 'hint', style: 'padding:12px 4px' }, t('filter.pinnedEmpty')),
   ];
 }
@@ -251,9 +259,22 @@ function copyCollectionUrls(collection) {
     toast(t('collection.copyUrls'));
   });
 }
+function sortableCollections(shown) {
+  const list = h('ul', { class: 'rows' }, ...shown.map(collectionRow));
+  makeSortable(list, { kind: 'collection', ids: () => orderedCollections().map((c) => c.id), onReorder: (ids) => run(() => store.reorderCollections(ids)) });
+  return list;
+}
+
+function sortableSites(collection) {
+  const list = h('ul', { class: 'sites' }, ...collection.items.map((item) => siteRow(collection, item)));
+  makeSortable(list, { kind: 'site', ids: () => collectionById(collection.id)?.items.map((i) => i.id) ?? [], onReorder: (ids) => run(() => store.reorderItems(collection.id, ids)) });
+  return list;
+}
+
 function collectionRow(collection) {
   const copyLabel = t('collection.copyUrls');
-  return h('li', { class: 'row', dataset: { color: collection.color } },
+  return h('li', { class: 'row', draggable: true, dataset: { id: collection.id, color: collection.color } },
+    h('span', { class: 'grip', 'aria-hidden': 'true', title: t('drag.handle') }, icon('grip', 14)),
     h('button', { type: 'button', class: 'row__main', onClick: () => { state.view = 'collection'; state.collectionId = collection.id; render(); } },
       colorTile(collection.color),
       h('span', { class: 'row__text' },
@@ -294,13 +315,13 @@ function saveCard() {
   }
 
   if (here) {
-    return h('section', { class: 'card', dataset: { color: target.color } }, header,
-      h('div', { class: 'saved' },
-        h('div', { class: 'saved__line' }, icon('check', 18), h('span', { class: 'saved__text', dir: 'auto' }, t('save.savedIn', { name: target.name }))),
-        h('div', { class: 'saved__actions' },
-          h('button', { type: 'button', class: 'btn btn--small', onClick: () => moveItemDialog({ collectionId: target.id, item: here.item, onDone: (to) => toast(t('toast.moved', { name: collectionById(to)?.name ?? '' })) }) }, icon('move', 14), t('move')),
-          h('button', { type: 'button', class: 'btn btn--small btn--danger', onClick: () => removeItem(target.id, here.item.id) }, icon('trash', 14), t('remove'))),
-        chipsRow(target)));
+    const move = () => moveItemDialog({ collectionId: target.id, item: here.item, onDone: (to) => toast(t('toast.moved', { name: collectionById(to)?.name ?? '' })) });
+    return h('section', { class: 'card card--saved', dataset: { color: target.color } },
+      h('div', { class: 'saved__head' }, header,
+        h('button', { type: 'button', class: 'icon-btn', 'aria-label': t('move'), title: t('move'), onClick: move }, icon('move', 16)),
+        h('button', { type: 'button', class: 'icon-btn icon-btn--danger', 'aria-label': t('remove'), title: t('remove'), onClick: () => removeItem(target.id, here.item.id) }, icon('trash', 16))),
+      h('div', { class: 'saved__line' }, icon('check', 16), h('span', { class: 'saved__text', dir: 'auto' }, t('save.savedIn', { name: target.name }))),
+      chipsRow(target));
   }
 
   return h('section', { class: 'card', dataset: { color: target?.color } }, header,
@@ -374,7 +395,7 @@ function collectionDetail(collection) {
       ? h('button', { type: 'button', class: 'btn btn--primary btn--block', onClick: () => saveCurrent(collection) }, icon('plus', 16), t('save'))
       : null,
     collection.items.length
-      ? h('ul', { class: 'sites' }, ...collection.items.map((item) => siteRow(collection, item)))
+      ? sortableSites(collection)
       : h('p', { class: 'hint', style: 'padding:16px 4px' }, t('site.emptyText')));
 }
 
@@ -397,7 +418,8 @@ function siteRow(collection, item, { showCollection = false } = {}) {
     ? h('a', { class: 'site__link', href: item.url, target: '_blank', rel: 'noopener noreferrer' }, siteIcon(item), text)
     : h('div', { class: 'site__link' }, siteIcon(item), text);
 
-  return h('li', { class: 'site', dataset: { color: collection.color } },
+  return h('li', { class: 'site', draggable: !showCollection, dataset: { id: item.id, color: collection.color } },
+    showCollection ? null : h('span', { class: 'grip', 'aria-hidden': 'true', title: t('drag.handle') }, icon('grip', 14)),
     body,
     h('div', { class: 'site__tools' },
       h('button', { type: 'button', class: 'icon-btn', 'aria-label': t('site.move'), title: t('site.move'), onClick: () => moveItemDialog({ collectionId: collection.id, item, onDone: (to) => toast(t('toast.moved', { name: collectionById(to)?.name ?? '' })) }) }, icon('move', 16)),

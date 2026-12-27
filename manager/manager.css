@@ -112,3 +112,11 @@ button.status:hover { background: var(--hover); }
 .crow:hover .reorder-tools, .crow:focus-within .reorder-tools, .crow[aria-current="true"] .reorder-tools,
 .item:hover .reorder-tools, .item:focus-within .reorder-tools { opacity: 1; }
 @media (hover: none), (max-width: 760px) { .crow .reorder-tools, .item .reorder-tools { opacity: 1; } }
+
+/* Arrows take room only while a row is in use, so names are not cut short. Width, not display, keeps them focusable. */
+.crow .reorder-tools { width: 0; overflow: hidden; }
+.crow:hover .reorder-tools, .crow:focus-within .reorder-tools { width: auto; overflow: visible; }
+@media (hover: none) { .crow .reorder-tools { width: auto; overflow: visible; } }
+
+.dup { display: grid; gap: 4px; }
+.dup div { display: flex; flex-wrap: wrap; gap: 6px; }

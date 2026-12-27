@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Keepit",
-  "version": "2.3.0",
+  "version": "2.8.0",
   "description": "Save sites into color-coded collections kept in one JSON file on your computer. No account, no server, no website access.",
   "minimum_chrome_version": "123",
   "icons": {
@@ -31,8 +31,12 @@
   "permissions": [
     "storage",
     "contextMenus",
-    "activeTab"
+    "activeTab",
+    "sidePanel"
   ],
+  "side_panel": {
+    "default_path": "panel/index.html"
+  },
   "optional_permissions": [
     "favicon",
     "offscreen"

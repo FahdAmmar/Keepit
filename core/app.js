@@ -21,8 +21,8 @@ export const getPrefs = () => prefs;
 export async function start({ mount, onPrefsChange }) {
   prefs = await loadPrefs();
   applyDocumentPrefs(prefs);
+  mount(); // paint the shell before anything else is awaited
   setBrowserIcons(await hasPermission(OPTIONAL.icons));
-  mount();
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local' || !changes[PREFS_STORAGE_KEY]) return;

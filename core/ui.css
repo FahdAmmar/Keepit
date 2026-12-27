@@ -14,24 +14,24 @@
   --radius-l: 14px;
 
   /* surfaces and ink */
-  --bg: light-dark(#f2f3f7, #0e1120);
-  --surface: light-dark(#ffffff, #161a2d);
-  --surface-2: light-dark(#ebedf3, #1e2339);
-  --hover: light-dark(#e3e6ee, #262c47);
-  --border: light-dark(#d8dbe4, #2b3250);
-  --border-strong: light-dark(#838ba1, #6a74a0);
-  --text: light-dark(#14172b, #eceef8);
-  --text-2: light-dark(#434863, #b3b9d2);
-  --text-3: light-dark(#5a6079, #959cb8);
+  --bg: light-dark(#f6f6f7, #111113);
+  --surface: light-dark(#ffffff, #1a1a1e);
+  --surface-2: light-dark(#eeeef0, #222227);
+  --hover: light-dark(#e6e6ea, #2b2b31);
+  --border: light-dark(#dedee3, #303036);
+  --border-strong: light-dark(#86868f, #6e6e7a);
+  --text: light-dark(#18181b, #ededef);
+  --text-2: light-dark(#46464f, #bdbdc6);
+  --text-3: light-dark(#5f5f6b, #a0a0ab);
 
   /* the one bold colour: the marker */
   --marker: #ffd84d;
   --marker-hover: #ffc928;
-  --on-marker: #14172b;
+  --on-marker: #17171a;
   --marker-tint: color-mix(in srgb, var(--marker) 30%, transparent);
 
   /* focus, selection and links */
-  --blue: light-dark(#2f3fd0, #9baaff);
+  --blue: light-dark(#2f3fd0, #9fb8ff);
   --blue-tint: color-mix(in srgb, var(--blue) 14%, transparent);
 
   --success: light-dark(#066646, #4ade9b);
@@ -54,7 +54,7 @@
   --shadow-l: 0 24px 56px -12px var(--shadow-color);
   --ring: 0 0 0 3px color-mix(in srgb, var(--blue) 35%, transparent);
   --backdrop: light-dark(rgba(14, 17, 32, .45), rgba(0, 0, 0, .65));
-  --toast-bg: light-dark(#14172b, #2b3250);
+  --toast-bg: light-dark(#18181b, #303036);
   --toast-text: #f3f4fa;
 }
 
@@ -228,7 +228,7 @@ textarea.input { min-height: 90px; resize: vertical; }
 }
 .toast.is-visible { opacity: 1; transform: none; pointer-events: auto; }
 .toast[data-kind="error"] { background: #8c2536; }
-.toast__action { padding: 4px 6px; border: 0; background: transparent; color: var(--marker); font-weight: 800; text-decoration: underline; white-space: nowrap; }
+.toast__action { padding: 4px 6px; border: 0; background: transparent; color: var(--toast-action, var(--marker)); font-weight: 800; text-decoration: underline; white-space: nowrap; }
 
 /* ---------- dialog (native <dialog>) ---------- */
 .dialog {
@@ -304,3 +304,21 @@ textarea.input { min-height: 90px; resize: vertical; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
 }
+
+/* Reordering */
+.grip { display: inline-flex; flex: none; padding-inline: 2px; opacity: .4; cursor: grab; }
+li[draggable="true"]:hover > .grip, li[draggable="true"]:focus-within > .grip { opacity: 1; }
+li.is-dragging { opacity: .45; }
+li[data-drop="before"] { box-shadow: 0 -2px 0 0 var(--accent, currentColor); }
+li[data-drop="after"] { box-shadow: 0 2px 0 0 var(--accent, currentColor); }
+li[data-drop="into"] { outline: 2px dashed var(--accent, currentColor); outline-offset: -2px; }
+
+/* Pins stay quiet: the marker yellow belongs to the primary action. */
+.icon-btn.pin[aria-pressed="true"] { background: transparent; color: var(--text-2); }
+.icon-btn.pin[aria-pressed="true"]:hover { background: var(--hover); }
+.icon-btn.pin[aria-pressed="true"] svg { fill: currentColor; }
+
+.segmented--palette { display: grid; grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.segmented--palette .swatch { flex: none; width: 14px; height: 14px; border: 1px solid var(--border-strong); border-radius: 50%; }
+
+[data-active] { outline: 2px solid var(--blue); outline-offset: -2px; }

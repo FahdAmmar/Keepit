@@ -352,6 +352,7 @@ export const OPS = {
 
   reorderCollections(data, { ids }) {
     data.collections = reorderByIds(data.collections, ids);
+    data.sortMode = 'manual'; // the ids are the order on screen, so keep exactly what the person arranged
   },
 
   duplicateCollection(data, { id, newId: copyId, name, at }) {

@@ -160,6 +160,8 @@ export function confirmDialog({ title, message, confirmLabel = t('confirm.yes'),
 }
 
 /** Theme and language switches, used inside a popover menu. */
+const PALETTES = { graphite: ['#ffd84d', '#303036'], ink: ['#ffd84d', '#2b3250'], pine: ['#f4d35e', '#1c4a3e'], ocean: ['#4fc3f7', '#12304a'], iris: ['#a78bfa', '#2e2650'], sand: ['#f59e0b', '#3b342a'] };
+
 export function preferenceControls() {
   const prefs = getPrefs();
   const choice = (label, pressed, onClick, glyph) =>
@@ -171,6 +173,11 @@ export function preferenceControls() {
     h('div', { class: 'segmented', 'data-keep-open': true },
       ...['system', 'light', 'dark'].map((theme) =>
         choice(t(`theme.${theme}`), prefs.theme === theme, () => setPrefs({ theme }), icon(themeIcons[theme], 16)))),
+    h('div', { class: 'menu__label' }, t('menu.palette')),
+    h('div', { class: 'segmented segmented--palette', 'data-keep-open': true },
+      ...Object.entries(PALETTES).map(([palette, [a, b]]) =>
+        choice(t(`palette.${palette}`), prefs.palette === palette, () => setPrefs({ palette }),
+          h('span', { class: 'swatch', style: `background: linear-gradient(135deg, ${a} 50%, ${b} 50%)` })))),
     h('div', { class: 'menu__label' }, t('menu.language')),
     h('div', { class: 'segmented', 'data-keep-open': true },
       choice('العربية', prefs.locale === 'ar', () => setPrefs({ locale: 'ar' })),

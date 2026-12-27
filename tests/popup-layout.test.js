@@ -21,3 +21,14 @@ test('popup html/body have a fixed pixel width and height', () => {
   assert.match(rule[1], /width:\s*\d+px/);
   assert.match(rule[1], /height:\s*\d+px/);
 });
+
+test('palette buttons wrap into rows instead of squeezing into one line', () => {
+  const css = readFileSync(new URL('../core/ui.css', import.meta.url), 'utf8');
+  assert.match(css, /\.segmented--palette \{[^}]*grid-auto-flow: row/);
+});
+
+test('palette dots do not restyle the collection color picker, and the menu stays inside the popup', () => {
+  const ui = readFileSync(new URL('../core/ui.css', import.meta.url), 'utf8');
+  assert.doesNotMatch(ui, /^\.swatch \{[^}]*width: 14px/m);
+  assert.match(css, /\.menu \{[^}]*max-height: \d+px;[^}]*overflow-y: auto/);
+});

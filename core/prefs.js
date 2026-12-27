@@ -6,7 +6,7 @@ const RECENT_KEY = 'recent';
 const MIRROR_KEY = 'keepit-prefs'; // localStorage copy so boot.js can theme the page before first paint
 
 // Persistent file access is opt-in so a closed extension has no hidden page by default.
-export const DEFAULT_PREFS = Object.freeze({ theme: 'system', locale: 'system', keepAccess: false });
+export const DEFAULT_PREFS = Object.freeze({ theme: 'system', palette: 'graphite', locale: 'system', keepAccess: false });
 
 function mirror(prefs) {
   try {

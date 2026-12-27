@@ -229,8 +229,8 @@ export function formatAgo(timestamp, now = Date.now()) {
   return rtf.format(Math.round(hours / 24), 'day');
 }
 
-export function downloadJson(filename, text) {
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+export function downloadJson(filename, text, type = 'application/json') {
+  const url = URL.createObjectURL(new Blob([text], { type }));
   const link = h('a', { href: url, download: filename });
   document.body.append(link);
   link.click();

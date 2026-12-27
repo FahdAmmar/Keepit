@@ -1,0 +1,87 @@
+/* Optional palettes. Graphite, the default, is defined in ui.css. */
+:root[data-palette="ink"] {
+  --bg: light-dark(#f2f3f7, #0e1120);
+  --surface: light-dark(#ffffff, #161a2d);
+  --surface-2: light-dark(#ebedf3, #1e2339);
+  --hover: light-dark(#e3e6ee, #262c47);
+  --border: light-dark(#d8dbe4, #2b3250);
+  --border-strong: light-dark(#838ba1, #6a74a0);
+  --text: light-dark(#14172b, #eceef8);
+  --text-2: light-dark(#434863, #b3b9d2);
+  --text-3: light-dark(#5a6079, #959cb8);
+  --blue: light-dark(#2f3fd0, #9baaff);
+  --toast-bg: light-dark(#14172b, #2b3250);
+  --marker: light-dark(#ffd84d, #ffd84d);
+  --marker-hover: light-dark(#ffc928, #ffc928);
+  --on-marker: light-dark(#14172b, #14172b);
+}
+:root[data-palette="pine"] {
+  --bg: light-dark(#f1f5f3, #0d1614);
+  --surface: light-dark(#ffffff, #14211e);
+  --surface-2: light-dark(#e9efec, #1a2a26);
+  --hover: light-dark(#e0e9e5, #1f312d);
+  --border: light-dark(#d3dfda, #29403a);
+  --border-strong: light-dark(#77918a, #5f8479);
+  --text: light-dark(#10211c, #e8f2ee);
+  --text-2: light-dark(#364d45, #b4cbc3);
+  --text-3: light-dark(#4d655d, #93ada4);
+  --blue: light-dark(#0f6b5c, #5eead4);
+  --toast-bg: light-dark(#10211c, #29403a);
+  --marker: light-dark(#f4d35e, #f4d35e);
+  --marker-hover: light-dark(#efc63a, #efc63a);
+  --on-marker: light-dark(#10211c, #10211c);
+}
+:root[data-palette="ocean"] {
+  --bg: light-dark(#f0f6fa, #0b141c);
+  --surface: light-dark(#ffffff, #12202c);
+  --surface-2: light-dark(#e7f0f6, #182a39);
+  --hover: light-dark(#dfeaf2, #1b2e3f);
+  --border: light-dark(#d4e2ec, #24394c);
+  --border-strong: light-dark(#7590a3, #5b7f9a);
+  --text: light-dark(#0f2230, #e6f0f7);
+  --text-2: light-dark(#334d60, #b3c8d8);
+  --text-3: light-dark(#4c6475, #91a9bc);
+  --blue: light-dark(#0369a1, #7dd3fc);
+  --toast-bg: light-dark(#0f2230, #24394c);
+  --marker: light-dark(#0369a1, #4fc3f7);
+  --marker-hover: light-dark(#075985, #29b6f6);
+  --on-marker: light-dark(#ffffff, #06202e);
+  --highlight: light-dark(#bae6fd, #0e5a80);
+  --toast-action: light-dark(#4fc3f7, #4fc3f7);
+}
+:root[data-palette="iris"] {
+  --bg: light-dark(#f5f3fb, #12101c);
+  --surface: light-dark(#ffffff, #1c192b);
+  --surface-2: light-dark(#eeebf7, #252138);
+  --hover: light-dark(#e6e2f3, #2f2a46);
+  --border: light-dark(#e0dcef, #342f4c);
+  --border-strong: light-dark(#857f9f, #746c99);
+  --text: light-dark(#1c1730, #efecfa);
+  --text-2: light-dark(#433d5c, #c2bcda);
+  --text-3: light-dark(#5d5776, #a39dbf);
+  --blue: light-dark(#6d28d9, #c4b5fd);
+  --toast-bg: light-dark(#1c1730, #342f4c);
+  --marker: light-dark(#6d28d9, #a78bfa);
+  --marker-hover: light-dark(#5b21b6, #9575f5);
+  --on-marker: light-dark(#ffffff, #160f2e);
+  --highlight: light-dark(#ddd6fe, #4c3a8a);
+  --toast-action: light-dark(#c4b5fd, #c4b5fd);
+}
+:root[data-palette="sand"] {
+  --bg: light-dark(#f8f5ef, #15120e);
+  --surface: light-dark(#ffffff, #201c16);
+  --surface-2: light-dark(#f1ece2, #29241c);
+  --hover: light-dark(#ebe4d7, #342e24);
+  --border: light-dark(#e6dfd1, #3b342a);
+  --border-strong: light-dark(#8f8672, #847a66);
+  --text: light-dark(#241e14, #f4efe6);
+  --text-2: light-dark(#4a4233, #cfc6b6);
+  --text-3: light-dark(#665d4c, #ada392);
+  --blue: light-dark(#8a4b08, #fbbf24);
+  --toast-bg: light-dark(#241e14, #3b342a);
+  --marker: light-dark(#b45309, #f59e0b);
+  --marker-hover: light-dark(#92400e, #e8920a);
+  --on-marker: light-dark(#ffffff, #1f1400);
+  --highlight: light-dark(#fde68a, #7a4a06);
+  --toast-action: light-dark(#f59e0b, #f59e0b);
+}

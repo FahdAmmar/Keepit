@@ -14,6 +14,17 @@ for (const [, name, value] of css.matchAll(/--([a-z0-9-]+):\s*(#[0-9a-f]{6})\s*;
   tokens.light[name] ??= value; tokens.dark[name] ??= value;
 }
 
+// Each optional palette is the base tokens with its own block laid over them.
+const base = { light: tokens.light, dark: tokens.dark };
+delete tokens.light; delete tokens.dark;
+for (const mode of ['light', 'dark']) tokens[`graphite ${mode}`] = base[mode];
+for (const [, palette, body] of readFileSync(new URL('../core/palettes.css', import.meta.url), 'utf8').matchAll(/data-palette="(\w+)"\]\s*\{([^}]*)\}/g)) {
+  for (const mode of ['light', 'dark']) tokens[`${palette} ${mode}`] = { ...base[mode] };
+  for (const [, name, light, dark] of body.matchAll(/--([a-z0-9-]+):\s*light-dark\(\s*(#[0-9a-f]{6}),\s*(#[0-9a-f]{6})\s*\)/gi)) {
+    tokens[`${palette} light`][name] = light; tokens[`${palette} dark`][name] = dark;
+  }
+}
+const themes = Object.keys(tokens);
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const channel = (c) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
 const luminance = ([r, g, b]) => 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
@@ -30,11 +41,11 @@ function hslToRgb(h, s, l) {
 
 test('every token the checks below need was parsed from ui.css', () => {
   for (const name of ['bg', 'surface', 'surface-2', 'hover', 'text', 'text-2', 'text-3', 'border-strong', 'blue', 'success', 'warning', 'danger', 'marker', 'on-marker']) {
-    assert.ok(tokens.light[name] && tokens.dark[name], `missing token --${name}`);
+    assert.ok(themes.every((theme) => tokens[theme][name]), `missing token --${name}`);
   }
 });
 
-for (const theme of ['light', 'dark']) {
+for (const theme of themes) {
   test(`${theme}: text on every surface is at least 4.5:1`, () => {
     for (const bg of ['bg', 'surface', 'surface-2', 'hover']) {
       for (const fg of ['text', 'text-2', 'text-3', 'blue']) {
@@ -72,7 +83,7 @@ for (const theme of ['light', 'dark']) {
 
   test(`${theme}: the letter tiles are readable for every hue`, () => {
     for (let hue = 0; hue < 360; hue += 10) {
-      const [bg, fg] = theme === 'light'
+      const [bg, fg] = theme.endsWith('light')
         ? [hslToRgb(hue, 70, 90), hslToRgb(hue, 55, 26)]
         : [hslToRgb(hue, 38, 22), hslToRgb(hue, 75, 84)];
       assert.ok(ratio(fg, bg) >= 4.5, `${theme}: hue ${hue} is ${ratio(fg, bg).toFixed(2)}:1`);
@@ -81,10 +92,11 @@ for (const theme of ['light', 'dark']) {
 }
 
 test('the primary button (ink on marker) and the toast keep 4.5:1 in both themes', () => {
-  for (const theme of ['light', 'dark']) {
+  for (const theme of themes) {
+    if (tokens[theme].highlight) assert.ok(ratio(color(theme, 'text'), color(theme, 'highlight')) >= 4.5, `${theme}: text on highlight`);
     assert.ok(ratio(color(theme, 'on-marker'), color(theme, 'marker')) >= 4.5, `${theme}: on-marker`);
     assert.ok(ratio(rgb('#f3f4fa'), color(theme, 'toast-bg')) >= 4.5, `${theme}: toast text`);
-    assert.ok(ratio(color(theme, 'marker'), color(theme, 'toast-bg')) >= 4.5, `${theme}: toast action`);
+    assert.ok(ratio(color(theme, tokens[theme]['toast-action'] ? 'toast-action' : 'marker'), color(theme, 'toast-bg')) >= 4.5, `${theme}: toast action`);
   }
   assert.ok(ratio(rgb('#f3f4fa'), rgb('#8c2536')) >= 4.5, 'error toast');
 });

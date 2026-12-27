@@ -36,7 +36,3 @@ temp/
 # Browser unpacked-extension test/profile data
 .chrome-profile/
 .chromium-profile/
-
-# Optional local test artifacts
-playwright-report/
-test-results/

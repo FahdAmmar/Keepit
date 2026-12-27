@@ -8,7 +8,7 @@
 // `request` must run inside a click handler: the browser refuses it otherwise.
 
 export const OPTIONAL = Object.freeze({ icons: 'favicon', keepAccess: 'offscreen' });
-export const REQUIRED = Object.freeze(['storage', 'contextMenus', 'activeTab']);
+export const REQUIRED = Object.freeze(['storage', 'contextMenus', 'activeTab', 'sidePanel']);
 
 /** `api` is injectable for tests. Every function resolves to a boolean and never throws. */
 export async function hasPermission(name, api = globalThis.chrome) {

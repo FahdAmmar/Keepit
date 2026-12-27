@@ -6,6 +6,8 @@ import { countLabel, t } from '../core/i18n.js';
 import {
   KeepitError, OPS, SORT_MODES, countItems, hostOf, isHttpUrl, newId, parseFile, searchData, serialize, sortCollections,
 } from '../core/model.js';
+import { findDuplicates, parseBookmarks, stepResults, toBookmarksHtml, toMarkdown } from '../core/features.js';
+import { makeSortable } from '../core/sortable.js';
 import { chooseFile as choose, fileDetails } from '../core/file-actions.js';
 import { createRefreshButton, createSaveButton } from '../core/file-buttons.js';
 import {
@@ -26,7 +28,7 @@ const state = {
 
 const els = {};
 const collectionById = (id) => store.data.collections.find((c) => c.id === id) ?? null;
-const isManual = () => store.data.sortMode === 'manual' && !state.query.trim();
+const shownCollections = () => sortCollections(store.data.collections, store.data.sortMode, document.documentElement.lang);
 
 /** Runs an action that writes to the file and reports a failure as a toast. */
 async function run(action) {
@@ -85,6 +87,7 @@ function mountShell() {
     placeholder: t('search.placeholder'), 'aria-label': t('search.placeholder'),
     onInput: debounce((event) => { state.query = event.target.value; render(); }, 180),
     onKeydown: (event) => {
+      stepResults(event, els.list, '.item__main');
       if (event.key === 'Escape' && state.query) { state.query = ''; els.search.value = ''; render(); }
     },
   });
@@ -129,12 +132,14 @@ function mountShell() {
       h('div', { class: 'menu-anchor' }, els.menuButton)),
     els.shell);
   document.title = t('manage.title');
+  enableSorting();
 }
 
 function openMenu() {
   popover(els.menuButton, h('div', null,
     h('button', { type: 'button', class: 'menu__item', role: 'menuitem', onClick: () => chrome.tabs.create({ url: chrome.runtime.getURL('settings/index.html') }) },
       icon('settings', 16), t('menu.settings')),
+    store.status === 'ready' ? h('button', { type: 'button', class: 'menu__item', role: 'menuitem', onClick: duplicatesDialog }, icon('copy', 16), t('dup.title')) : null,
     h('div', { class: 'menu__sep' }),
     ...preferenceControls()));
 }
@@ -210,14 +215,14 @@ function render() {
 // ----- sidebar --------------------------------------------------------------------
 
 function renderSidebar(collections) {
-  const manual = isManual();
   els.clist.replaceChildren(...collections.map((c, index) => {
     const pinLabel = c.pinned ? t('collection.unpin') : t('collection.pin');
-    const canMove = manual && !state.query.trim();
+    const canMove = !state.query.trim();
     return h('li', {
-      class: 'crow', dataset: { id: c.id, color: c.color },
+      class: 'crow', draggable: canMove, dataset: { id: c.id, color: c.color },
       'aria-current': c.id === state.selectedId && !state.query.trim() ? 'true' : null,
     },
+    canMove ? h('span', { class: 'grip', 'aria-hidden': 'true', title: t('drag.handle') }, icon('grip', 14)) : null,
     h('button', { type: 'button', class: 'crow__main', onClick: () => selectCollection(c.id) },
       colorTile(c.color),
       h('span', { class: 'crow__name', dir: 'auto' }, c.name),
@@ -267,7 +272,7 @@ function renderCollection(collection, totalCollections) {
     h('div', { class: 'chead__actions', role: 'group', 'aria-label': t('collection.actions') },
       h('button', { type: 'button', class: 'btn btn--small', onClick: () => openAll(collection), disabled: !collection.items.length }, icon('external', 15), t('collection.openAll')),
       h('button', { type: 'button', class: 'btn btn--small', onClick: () => exportCollection(collection), disabled: !collection.items.length }, icon('download', 15), t('collection.export')),
-      h('button', { type: 'button', class: 'icon-btn', 'aria-pressed': String(collection.pinned), 'aria-label': pinLabel, title: pinLabel, onClick: () => run(() => store.setPinned(collection.id, !collection.pinned)) }, icon('pin', 17)),
+      h('button', { type: 'button', class: 'icon-btn pin', 'aria-pressed': String(collection.pinned), 'aria-label': pinLabel, title: pinLabel, onClick: () => run(() => store.setPinned(collection.id, !collection.pinned)) }, icon('pin', 17)),
       h('button', { type: 'button', class: 'icon-btn', 'aria-label': t('collection.edit'), title: t('collection.edit'), onClick: () => collectionDialog({ collection }) }, icon('edit', 17)),
       h('button', { type: 'button', class: 'icon-btn', onClick: () => copyCollectionUrls(collection), disabled: !collection.items.length, 'aria-label': t('collection.copyUrls'), title: t('collection.copyUrls') }, icon('copy', 17)),
       h('button', { type: 'button', class: 'icon-btn icon-btn--danger', 'aria-label': t('collection.delete'), title: t('collection.delete'), onClick: () => deleteCollection(collection) }, icon('trash', 17))));
@@ -310,14 +315,15 @@ function itemRow(collection, item, { searching = false } = {}) {
     ? h('a', { class: 'item__main', href: item.url, target: '_blank', rel: 'noopener noreferrer' }, siteIcon(item), text)
     : h('div', { class: 'item__main', tabindex: 0 }, siteIcon(item), text);
 
-  return h('li', { class: 'item', dataset: { id: item.id, color: collection.color } },
+  return h('li', { class: 'item', draggable: !searching, dataset: { id: item.id, color: collection.color } },
+    searching ? null : h('span', { class: 'grip', 'aria-hidden': 'true', title: t('drag.handle') }, icon('grip', 14)),
     searching ? null : h('input', {
       type: 'checkbox', class: 'item__check', checked: state.checked.has(item.id), 'aria-label': t('site.select', { title: item.title }),
       onChange: (event) => { state.checked[event.target.checked ? 'add' : 'delete'](item.id); render(); },
     }),
     main,
     searching ? h('button', { type: 'button', class: 'tag', dataset: { color: collection.color }, onClick: () => selectCollection(collection.id) }, collection.name) : null,
-    !searching && isManual() ? h('div', { class: 'reorder-tools item__reorder' },
+    !searching ? h('div', { class: 'reorder-tools item__reorder' },
       h('button', { type: 'button', class: 'icon-btn', disabled: collection.items[0]?.id === item.id, 'aria-label': t('site.moveUp'), title: t('site.moveUp'), onClick: () => moveItem(collection, item, -1) }, icon('up', 14)),
       h('button', { type: 'button', class: 'icon-btn', disabled: collection.items.at(-1)?.id === item.id, 'aria-label': t('site.moveDown'), title: t('site.moveDown'), onClick: () => moveItem(collection, item, 1) }, icon('down', 14))) : null,
     h('div', { class: 'item__tools' },
@@ -481,29 +487,29 @@ function openAll(collection) {
   }
 }
 
+function moveSites(fromId, ids, toId) {
+  return run(async () => {
+    // One write for the whole selection; sites the target already has are skipped.
+    const moved = await store.transact((draft) => {
+      let count = 0;
+      for (const itemId of ids) {
+        try {
+          OPS.moveItem(draft, { fromId, itemId, toId });
+          count++;
+        } catch (error) {
+          if (!(error instanceof KeepitError) || error.code !== 'URL_DUPLICATE') throw error;
+        }
+      }
+      return count;
+    });
+    state.checked.clear();
+    toast(t('toast.bulkMoved', { n: moved, name: collectionById(toId)?.name ?? '' }));
+  });
+}
+
 function bulkMove(collection) {
   const ids = [...state.checked];
-  chooseCollectionDialog({
-    title: t('site.move'),
-    exclude: collection.id,
-    onPick: (toId) => run(async () => {
-      // One write for the whole selection; sites the target already has are skipped.
-      const moved = await store.transact((draft) => {
-        let count = 0;
-        for (const itemId of ids) {
-          try {
-            OPS.moveItem(draft, { fromId: collection.id, itemId, toId });
-            count++;
-          } catch (error) {
-            if (!(error instanceof KeepitError) || error.code !== 'URL_DUPLICATE') throw error;
-          }
-        }
-        return count;
-      });
-      state.checked.clear();
-      toast(t('toast.bulkMoved', { n: moved, name: collectionById(toId)?.name ?? '' }));
-    }),
-  });
+  chooseCollectionDialog({ title: t('site.move'), exclude: collection.id, onPick: (toId) => moveSites(collection.id, ids, toId) });
 }
 
 function bulkDelete(collection) {
@@ -527,14 +533,44 @@ function exportText(collections) {
   return serialize({ ...store.data, collections, trash: [], meta: { ...store.data.meta, extra: {} } });
 }
 
+function exportDialog(collections, base) {
+  const formats = [
+    ['Keepit JSON', 'json', 'application/json', exportText],
+    ['HTML', 'html', 'text/html', toBookmarksHtml],
+    ['Markdown', 'md', 'text/markdown', toMarkdown],
+  ];
+  const { dialog } = modal(t('export.title'), h('div', { class: 'dialog__body' }, ...formats.map(([label, ext, type, make]) =>
+    h('button', { type: 'button', class: 'btn', onClick: () => { downloadJson(`${base}.${ext}`, make(collections), type); dialog.close(); toast(t('toast.exported')); } }, label))));
+}
+
 function exportAll() {
-  downloadJson(`keepit-${today()}.json`, exportText(store.data.collections));
-  toast(t('toast.exported'));
+  exportDialog(store.data.collections, `keepit-${today()}`);
 }
 
 function exportCollection(collection) {
-  downloadJson(`keepit-${collection.name.replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 40) || 'collection'}.json`, exportText([collection]));
-  toast(t('toast.exported'));
+  exportDialog([collection], `keepit-${collection.name.replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 40) || 'collection'}`);
+}
+
+// Keeping one copy moves the others to the trash, in one write.
+function duplicatesDialog() {
+  const body = h('div', { class: 'dialog__body' });
+  const keepOnly = (copies, kept) => run(() => store.transact((draft) => {
+    for (const { collection, item } of copies) {
+      if (item !== kept) OPS.deleteItem(draft, { collectionId: collection.id, itemId: item.id, trashId: newId(), at: Date.now() });
+    }
+  }));
+  const draw = () => {
+    const groups = findDuplicates(store.data.collections);
+    body.replaceChildren(...(groups.length
+      ? groups.slice(0, 50).map((copies) => h('div', { class: 'dup' },
+        h('strong', { dir: 'auto' }, copies[0].item.title),
+        h('span', { class: 'hint' }, hostOf(copies[0].item.url)),
+        h('div', null, ...copies.map(({ collection, item }) =>
+          h('button', { type: 'button', class: 'btn btn--small', onClick: () => keepOnly(copies, item).then(draw) }, t('dup.keep', { name: collection.name }))))))
+      : [h('p', { class: 'hint' }, t('dup.none'))]));
+  };
+  draw();
+  modal(t('dup.title'), body);
 }
 
 function importDialog() {
@@ -547,7 +583,7 @@ function importDialog() {
     h('span', null, h('strong', null, label), h('small', null, description)));
 
   const file = h('input', {
-    type: 'file', class: 'input', accept: '.json,application/json', id: 'import-file',
+    type: 'file', class: 'input', accept: '.json,.html,.htm,application/json,text/html', id: 'import-file',
     onChange: async () => {
       parsed = null;
       submit.disabled = true;
@@ -559,7 +595,9 @@ function importDialog() {
         if (chosen.size > 20 * 1024 * 1024) throw new KeepitError('IMPORT_INVALID');
         const text = await chosen.text();
         if (!text.trim()) throw new KeepitError('IMPORT_INVALID');
-        parsed = parseFile(text);
+        parsed = text.trimStart().startsWith('<')
+          ? parseFile(JSON.stringify({ app: 'keepit', schemaVersion: 2, collections: parseBookmarks(text) }))
+          : parseFile(text);
         summary.textContent = t('import.summary', { c: parsed.collections.length, s: countItems(parsed) });
         submit.disabled = !parsed.collections.length;
       } catch {
@@ -726,6 +764,22 @@ document.addEventListener('keydown', (event) => {
     els.search.select();
   }
 });
+
+// The two lists are built once by mountShell, so their listeners are attached once.
+function enableSorting() {
+  makeSortable(els.clist, {
+    kind: 'collection',
+    ids: () => shownCollections().map((c) => c.id),
+    onReorder: (ids) => run(() => store.reorderCollections(ids)),
+    accepts: (drag, toId) => drag.kind === 'site' && toId !== state.selectedId,
+    onDropInto: ({ id }, toId) => moveSites(state.selectedId, state.checked.has(id) ? [...state.checked] : [id], toId),
+  });
+  makeSortable(els.list, {
+    kind: 'site',
+    ids: () => collectionById(state.selectedId)?.items.map((i) => i.id) ?? [],
+    onReorder: (ids) => run(() => store.reorderItems(state.selectedId, ids)),
+  });
+}
 
 async function boot() {
   await start({ mount: mountShell, onPrefsChange: () => { mountShell(); render(); } });

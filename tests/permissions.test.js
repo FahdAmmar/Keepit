@@ -9,8 +9,8 @@ const manifest = JSON.parse(readFileSync(new URL('../manifest.json', import.meta
 const WARNING_PERMISSIONS = ['favicon', 'clipboardWrite', 'clipboardRead', 'tabs', 'history', 'bookmarks', 'downloads',
   'topSites', 'management', 'webNavigation', 'cookies', 'nativeMessaging', 'notifications', 'readingList', 'sessions'];
 
-test('manifest: only three permissions are required and none of them shows an install warning', () => {
-  assert.deepEqual([...manifest.permissions].sort(), ['activeTab', 'contextMenus', 'storage']);
+test('manifest: only four permissions are required and none of them shows an install warning', () => {
+  assert.deepEqual([...manifest.permissions].sort(), ['activeTab', 'contextMenus', 'sidePanel', 'storage']);
   for (const name of manifest.permissions) assert.ok(!WARNING_PERMISSIONS.includes(name), `${name} would show a warning`);
 });
 
@@ -71,4 +71,10 @@ test('watchPermissions listens to both directions and can be stopped', () => {
 test('no source file still uses the removed clipboardWrite permission or reads the favicon API unconditionally', () => {
   const ui = readFileSync(new URL('../core/ui.js', import.meta.url), 'utf8');
   assert.ok(/showBrowserIcons/.test(ui) && /if \(!showBrowserIcons\)/.test(ui), 'favicon use must be behind the opt-in flag');
+});
+
+test('the permissions intro states the same number of required permissions as the manifest', () => {
+  const i18n = readFileSync(new URL('../core/i18n.js', import.meta.url), 'utf8');
+  assert.equal(manifest.permissions.length, 4);
+  assert.ok(i18n.includes('only four permissions') && i18n.includes('أربعة أذونات'), 'update perm.intro when permissions change');
 });

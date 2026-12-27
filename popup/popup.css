@@ -55,7 +55,7 @@ body { display: flex; flex-direction: column; }
 .saved__line svg { color: var(--success); }
 /* The "kept" moment: a highlighter sweep behind the words. It answers the click once and never loops. */
 .saved__text {
-  background: linear-gradient(transparent 55%, var(--marker) 55% 92%, transparent 92%) no-repeat left center / 0% 100%;
+  background: linear-gradient(transparent 55%, var(--highlight, var(--marker)) 55% 92%, transparent 92%) no-repeat left center / 0% 100%;
   animation: sweep .4s ease-out .05s forwards;
 }
 .saved__text:dir(rtl) { background-position: right center; }
@@ -116,3 +116,17 @@ body { display: flex; flex-direction: column; }
   .site__tools { display: flex; }
   .row__copy, .row .pin { opacity: 1; }
 }
+
+/* Compact saved card: actions sit beside the page, chips stay on one line. */
+.card--saved { gap: 8px; padding: 10px 12px; }
+.saved__head { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.saved__head .page { flex: 1; }
+.card--saved .saved__line { font-size: 13px; }
+.card .chips { flex-wrap: nowrap; }
+.card .chip, .card .chip__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card .chip--more { flex: none; }
+
+/* The menu must fit the fixed-height popup: compact rows, and scroll if a larger system font still overflows. */
+.menu { max-height: 498px; overflow-y: auto; }
+.menu__item { padding-block: 6px; }
+.menu .segmented button { gap: 1px; min-height: 32px; padding-block: 3px; }
